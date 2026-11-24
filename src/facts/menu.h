@@ -162,6 +162,7 @@ inline constexpr const wchar_t* kOptionsClassPath =
     L"/Game/Menu/Resident/MainMenu/MainMenu_OptionsTop2.MainMenu_OptionsTop2_C";
 
 inline constexpr std::uint32_t kOptionsState          = 0x3C8;  // u8
+inline constexpr std::uint8_t  kOptionsStateList      = 2;  // a category's rows listed: the one state a row press acts in
 inline constexpr std::uint8_t  kOptionsStateClosing   = 8;
 inline constexpr std::uint8_t  kOptionsStateRangeEdit = 5;
 inline constexpr std::uint32_t kOptionsCategoryList   = 0x3D0;  // UEndVirtualScrollBox*
@@ -232,6 +233,19 @@ inline constexpr std::uint8_t kOptionsResetConfirmBytes[] = {0x48, 0x89, 0x4C, 0
 inline constexpr FunctionFact kOptionsResetConfirm{L"OptionsMenu_ResetCategoryToDefaults_OnConfirm", 0x143615884,
                                                    kOptionsResetConfirmBytes};
 inline constexpr std::size_t  kOptionsResetConfirmFirst = 5;
+
+/// The options list's row press, UEndMainOptionsMenu::OnOptionListPressedItem(page, row): a List row opens its pull-down,
+/// a Range row its gauge. Its one call, in the UFunction's exec thunk (a plain call rel32 inside one block). And the UI
+/// sound by name (EndUI_PlayUISoundByName(const FName*)), as the press plays UI002_OK.
+inline constexpr std::uint8_t kOptionsPressBytes[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48,
+                                                      0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20, 0x55,
+                                                      0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57};
+inline constexpr FunctionFact   kOptionsPress{L"UEndMainOptionsMenu_OnOptionListPressedItem", 0x14142C438, kOptionsPressBytes};
+inline constexpr std::uintptr_t kOptionsPressCall = 0x14142BAB7;
+inline constexpr std::uint8_t kUiSoundByNameBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
+                                                       0x5C, 0x55, 0xFF, 0x00, 0x48, 0x2B, 0xE0, 0x48,
+                                                       0x8B, 0xD9, 0xE8, 0x11, 0x00, 0x00, 0x00, 0x48};
+inline constexpr FunctionFact kUiSoundByName{L"EndUI_PlayUISoundByName", 0x141176618, kUiSoundByNameBytes};
 
 /// The page's construct (void(page)), a slot of MainMenu_OptionsTop2_C's vtable (+0x328; research/
 /// RE-camera-responsiveness-per-player.md): it fills _OptionItems from the Blueprint's defaults; in Camera & Controls

@@ -51,8 +51,8 @@ struct Option
     // A second section the file may hold the option's key in (null: none): read there when its own section has no value,
     // so the word is kept, and the file then written with it in its own section.
     const wchar_t*                  formerSection = nullptr;
-    // A Co-op page row that does something rather than holds a choice: choosing its second word runs its command. It is
-    // never read from or written to the file, and always reads its first word.
+    // A Co-op page row that does something rather than holds a choice: a press runs its command with its second word. It
+    // is never read from or written to the file, and always reads its first word.
     bool                            action = false;
 };
 
@@ -352,9 +352,10 @@ inline constexpr Option kResponsivenessThree{  // camera/seat_responsiveness
     false, L"Responsiveness (Player 3)", kResponsivenessWords,
     L"Set camera responsiveness for Player 3. The higher the number, the more responsive the camera will be.",
     false, true};
-// The bug report (platform/bug_report): a row of the Co-op page's own that saves one.
+// The bug report (platform/bug_report): a row of the Co-op page's own that saves one at a press (menu/coop_page); its value
+// column stays empty, as a button's, and its second name shows only in the list a press would open without that.
 inline constexpr std::array<const wchar_t*, 2> kBugReportWords{L"ready", L"save"};
-inline constexpr std::array<const wchar_t*, 2> kBugReportLabels{L"Ready", L"Save Now"};
+inline constexpr std::array<const wchar_t*, 2> kBugReportLabels{L"", L"Save Now"};
 inline constexpr Option kBugReport{  // platform/bug_report
     L"Support", L"bug-report", kBugReportWords, L"ready",
     L"save saves a bug report zip in the mod's reports folder: the newest logs, the settings files and a crash dump "

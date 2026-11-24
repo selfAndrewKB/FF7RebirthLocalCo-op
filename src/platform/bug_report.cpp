@@ -423,11 +423,8 @@ std::wstring Make()
         }
     }
 
-    const std::string summary = Utf8(std::format(
-        L"LocalSplitScreen v{} bug report, made {} UTC\n\nHolds:\n{}\nIn the text files, folders under the user's profile "
-        L"read %USERPROFILE% (a Documents folder elsewhere %DOCUMENTS%); a crash dump (.dmp) is the game's memory and is "
-        L"kept as it is.\n",
-        g_version, stamp, report.contents));
+    const std::string summary =
+        Utf8(std::format(L"LocalSplitScreen v{} bug report, made {} UTC\n\nHolds:\n{}", g_version, stamp, report.contents));
     bool finished = mz_zip_writer_add_mem(&report.zip, "summary.txt", summary.data(), summary.size(),
                                           MZ_DEFAULT_COMPRESSION) &&
                     mz_zip_writer_finalize_archive(&report.zip);
