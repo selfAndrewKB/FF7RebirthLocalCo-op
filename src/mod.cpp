@@ -28,6 +28,7 @@
 #include "platform/game_folder_tools.h"
 #include "platform/image.h"
 #include "platform/level_names.h"
+#include "platform/bug_report.h"
 #include "platform/log.h"
 #include "platform/memory_watch.h"
 #include "platform/module_folder.h"
@@ -234,6 +235,7 @@ public:
         // The settings file (platform/settings.h), read once and written back from the table before any owner
         // installs: each owner applies its option at its install.
         lss::platform::settings::Load();
+        lss::platform::bug_report::Install(kVersion, L"FINAL FANTASY VII REBIRTH");  // the game's folder in My Games
         // Recognises the game build (and so every PerBuild value) before any thread of ours can read one; the later
         // Locate calls find the same build.
         const auto image = lss::platform::GameImage::Locate();

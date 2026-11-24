@@ -70,6 +70,7 @@
 #include "session/player_window.h"
 #include "input/seat_walk_cap.h"
 #include "input/walk_limits.h"
+#include "platform/bug_report.h"
 #include "platform/command_registry.h"
 #include "platform/log.h"
 #include "platform/settings.h"
@@ -577,6 +578,10 @@ void TickAfterSession(const Frame& frame) noexcept
     input::walk_limits::Tick();  // after the session's tick: a take's copy is overwritten this frame
     world::nav_strand::Tick(frame.splitShown);  // a stranded player is warped back to the party
     battle::arena_warp::Tick();  // an ask made in a fight: the character brought into the fight's area
+    if (auto outcome = platform::bug_report::TakeOutcome())
+    {
+        hud::save_notice::Show(std::move(*outcome), 8);  // where the zip went, or why there is none
+    }
     rides::wheelie_ride::PlaceSites();  // the forced getoffs' redirects, which also end the players' own chocobo calls
     rides::chocobo_call::Tick();  // the players' own calls followed, one given up when no chocobo came
     hud::lead_mark::Tick();  // each kept walk's marker added, moved or removed
@@ -940,6 +945,7 @@ void RegisterCommands(session::Session& session, views::column_source::Override&
     {
         // Bottom layer first, so `help` lists the commands from the log level up to the game's modules.
         platform::RegisterLogCommands();
+        platform::bug_report::RegisterCommands();
         platform::frame_watch::RegisterCommands();
         players::console::RegisterCommands([&session] { return session.AnyIn(); });
         views::column_source::RegisterCommands(choice);

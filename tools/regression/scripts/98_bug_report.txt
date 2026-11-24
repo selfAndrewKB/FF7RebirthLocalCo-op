@@ -1,0 +1,12 @@
+# The bug report (platform/bug_report.h): the console's bug-report makes a zip of the newest logs and the settings files
+# in the mod's reports folder, on a thread of its own, and reads idle again when it is done.
+# needs: control
+# expect: bug report: started
+# expect: bug report: .+\\reports\\report-\d{8}-\d{6}(-\d+)?\.zip \(\d+ file
+# expect-not: bug report: NOT
+note regression: bug report start
+wait-until bug-report.state == idle 60
+bug-report
+wait-until bug-report.state == idle 1800
+wait 30
+note regression: bug report done

@@ -120,6 +120,10 @@ def main() -> int:
     if not (LOADER / "LICENSE").exists():
         sys.exit(f"no {(LOADER / 'LICENSE').relative_to(ROOT)}: see tools/ue4ss_nexus/README.md")
     files.append((f"{mod}/LICENSE-UE4SS", (LOADER / "LICENSE").read_bytes()))
+    miniz = ROOT / "third_party" / "miniz" / "LICENSE"  # built into the DLL (the bug report's zip): its notice ships
+    if not miniz.exists():
+        sys.exit(f"no {miniz.relative_to(ROOT)}")
+    files.append((f"{mod}/LICENSE-miniz", miniz.read_bytes()))
     files += loader_config()
 
     out = zip_path(version, args.nexus)

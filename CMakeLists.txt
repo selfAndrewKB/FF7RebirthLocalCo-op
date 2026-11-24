@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.18)
 #
 # This is a standalone CMake root. The one external dependency is RE-UE4SS, which provides the
 # `UE4SS` target the mod links against. It is referenced where it already lives rather than copied.
-project(LocalSplitScreen CXX)
+project(LocalSplitScreen C CXX)  # C: third_party/miniz, the bug report's zip
 
 # The UE4SS build the mod is built against is the one players get from Nexus Mods: UE4SS v3.0.1 Beta, Git SHA
 # c0a8d4c (upstream main of 2025-02-06), so a player installs the mod next to that loader and nothing else. That
@@ -76,6 +76,8 @@ add_library(LocalSplitScreen SHARED
     src/platform/image.cpp
     src/platform/log.cpp
     src/platform/log_file.cpp
+    src/platform/bug_report.cpp
+    third_party/miniz/miniz.c
     src/platform/memory_watch.cpp
     src/platform/thread_times.cpp
     src/platform/binned_pools.cpp
@@ -279,6 +281,11 @@ target_include_directories(LocalSplitScreen PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_compile_features(LocalSplitScreen PRIVATE cxx_std_20)
 target_link_libraries(LocalSplitScreen PUBLIC UE4SS)
 target_link_libraries(LocalSplitScreen PRIVATE version)  # platform/game_folder_tools: the other tools' version information
+target_link_libraries(LocalSplitScreen PRIVATE shell32 ole32)  # platform/bug_report: the Documents folder
+# miniz (MIT, third_party/miniz/LICENSE), as released: its own warnings are not the mod's; no zlib names exported.
+target_include_directories(LocalSplitScreen PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/miniz")
+set_source_files_properties(third_party/miniz/miniz.c PROPERTIES COMPILE_OPTIONS "/W0"
+                            COMPILE_DEFINITIONS "MINIZ_NO_ZLIB_COMPATIBLE_NAMES")
 # The binary names its PDB by file name alone, not by the build folder's path.
 target_link_options(LocalSplitScreen PRIVATE "/PDBALTPATH:$<TARGET_FILE_BASE_NAME:LocalSplitScreen>.pdb")
 

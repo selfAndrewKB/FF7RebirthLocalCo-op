@@ -5,10 +5,11 @@ beside them in dist/, for upload by hand.
     python tools/release.py v1.0.0 --notes "..." --dry-run       everything but the release and the GitHub tag check
 
 Refused unless the zips are the tag's: the tag names the version src/mod.cpp carries (v1.0.0 for "1.0.0", v1.1.0
-for "1.1.0-name"); the working tree has no tracked changes and src/, setup/ and tools/ue4ss_nexus/config/ no untracked
-files; nothing the zips are built from differs between the tag and HEAD (src/, setup/, CMakeLists.txt, the licences,
-package.py, the loader's files in tools/ue4ss_nexus/config/), so HEAD may be a later commit of tooling or
-documentation; the UE4SS checkout the players' build is configured against is the Nexus loader's source (at its
+for "1.1.0-name"); the working tree has no tracked changes and src/, setup/, third_party/ and
+tools/ue4ss_nexus/config/ no untracked files; nothing the zips are built from differs between the tag and HEAD (src/,
+setup/, third_party/, CMakeLists.txt, the licences, package.py, the loader's files in tools/ue4ss_nexus/config/), so
+HEAD may be a later commit of tooling or documentation; the UE4SS checkout the players' build is configured against
+is the Nexus loader's source (at its
 commit, its Unreal submodule at its pin, and no path changed but the build files tools/ue4ss_nexus/README.md adds and
 that README's one source fix); and, for a real release, the tag on GitHub is the same commit. It runs package.py (the
 host tests, the players' build, the release zip) and package.py --no-build --nexus (without the setup app), then
@@ -27,7 +28,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import package  # noqa: E402  (its version reader and number, zip names, build configuration, players' build folder and runner)
 
-BUILT_FROM = ["src", "setup", "CMakeLists.txt", "LICENSE", "LICENSE-EXCEPTION", "package.py", "tools/ue4ss_nexus/config"]
+BUILT_FROM = ["src", "setup", "third_party", "CMakeLists.txt", "LICENSE", "LICENSE-EXCEPTION", "package.py", "tools/ue4ss_nexus/config"]
 UE4SS_COMMIT = "c0a8d4c"  # the Nexus loader's RE-UE4SS commit, the checkout's HEAD (tools/ue4ss_nexus/README.md)
 UNREAL_COMMIT = "b4a6e7e4"  # the Unreal submodule's pin at that commit
 # What that README adds to the checkout: CMake files, the Rust crate's manifest, fetched third-party sources, and the
@@ -66,8 +67,8 @@ def remote_tag_commit(tag: str) -> str:
 def checked_sources(tag: str) -> None:
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("the working tree has tracked changes: commit or stash them first")
-    if git("status", "--porcelain", "--untracked-files=all", "--", "src", "setup", "tools/ue4ss_nexus/config"):
-        sys.exit("src/, setup/ or tools/ue4ss_nexus/config/ has untracked files the zips may pick up: remove or commit "
+    if git("status", "--porcelain", "--untracked-files=all", "--", "src", "setup", "third_party", "tools/ue4ss_nexus/config"):
+        sys.exit("src/, setup/, third_party/ or tools/ue4ss_nexus/config/ has untracked files the zips may pick up: remove or commit "
                  "them first")
     if subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", tag, "HEAD", "--", *BUILT_FROM]).returncode != 0:
         sys.exit(f"what the zips are built from differs between {tag} and HEAD: check out {tag} to release it")
