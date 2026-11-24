@@ -75,6 +75,7 @@ add_library(LocalSplitScreen SHARED
     src/platform/game_folder_tools.cpp
     src/platform/image.cpp
     src/platform/log.cpp
+    src/platform/log_file.cpp
     src/platform/memory_watch.cpp
     src/platform/thread_times.cpp
     src/platform/binned_pools.cpp
@@ -503,6 +504,7 @@ lss_test(attack_framing)
 lss_test(seat_walk_cap)
 lss_test(seat_state)
 lss_test(columns)
+lss_test(log_file_rules)
 # The facts rule (tests/facts_once.py): no engine address declared in two files, no per-build pair with equal halves.
 add_test(NAME facts_once COMMAND python "${CMAKE_CURRENT_SOURCE_DIR}/tests/facts_once.py" "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # The README's project map is written by tools/layout_doc.py: out of date fails.
