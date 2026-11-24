@@ -56,7 +56,7 @@ void TableConsistent()
             open = option->section;
         }
     }
-    EXPECT(kOptions.size() == 23);
+    EXPECT(kOptions.size() == 24);
     // The six battle rates: multipliers from 0.1 to 10.0 in tenths, each default the game's own 1.0.
     for (const Option* rate : {&kEnemyDamage, &kEnemyHp, &kBossHp, &kEnemyStagger, &kExpGain, &kApGain})
     {
@@ -193,10 +193,18 @@ void FileTextFromTable()
     for (std::size_t i = 0; i < kOptions.size(); ++i)
     {
         const Option& option = *kOptions[i];
+        if (option.action)
+        {
+            // A Co-op page action is never in the file: its key, its name, and a section of its own alone.
+            EXPECT(Count(text, std::wstring(L"\r\n") + option.key + L" = ") == 0);
+            EXPECT(Count(text, std::wstring(L"; ") + option.label + L": ") == 0);
+            continue;
+        }
         EXPECT(Count(text, std::wstring(L"\r\n") + option.key + L" = ") == 1);
         EXPECT(Count(text, std::wstring(L"; ") + option.label + L": ") == 1);
         EXPECT(Count(text, std::wstring(L"[") + option.section + L"]\r\n") == 1);
     }
+    EXPECT(Count(text, std::wstring(L"[") + kBugReport.section + L"]\r\n") == 0);  // its section holds nothing else
     EXPECT(text.find(L"\r\nmulti-monitor = off\r\n") != std::wstring::npos);
     EXPECT(text.find(L"\r\ntwo-player-split = horizontal\r\n") != std::wstring::npos);
     EXPECT(text.find(L"\r\nsplit-fov.horizontal = sometimes\r\n") != std::wstring::npos);
@@ -254,6 +262,11 @@ void FileWrittenAndReadBack()
     for (std::size_t i = 0; i < kOptions.size(); ++i)
     {
         const Reading back = ReadBack(path, *kOptions[i]);
+        if (kOptions[i]->action)
+        {
+            EXPECT(back.word == kOptions[i]->fallback && back.source == Source::Default);  // never read from the file
+            continue;
+        }
         // A default is written out and reads back as the file's, except an empty one, which is no word in the file.
         const bool emptyDefault = readings[i].source == Source::Default && readings[i].word.empty();
         EXPECT(back.word == readings[i].word &&

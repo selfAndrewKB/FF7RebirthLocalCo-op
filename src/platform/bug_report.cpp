@@ -1,8 +1,6 @@
 #include "platform/bug_report.h"
 
-#if LSS_DEV
 #include "platform/command_registry.h"
-#endif
 #include "platform/log.h"
 #include "platform/log_file.h"
 #include "platform/module_folder.h"
@@ -451,6 +449,14 @@ std::wstring Make()
     return L"Bug report saved: " + final.wstring();
 }
 
+/// The player's next line in the save-data notice (replacing one not yet shown).
+void SetOutcome(std::wstring outcome) noexcept
+{
+    AcquireSRWLockExclusive(&g_outcomeLock);
+    Outcome().emplace(std::move(outcome));  // a move: no allocation, nothing thrown
+    ReleaseSRWLockExclusive(&g_outcomeLock);
+}
+
 DWORD WINAPI Run(void*)
 {
     std::wstring outcome;
@@ -478,9 +484,7 @@ DWORD WINAPI Run(void*)
     {
         // Out of memory even for the message: the outcome stays unsaid, the game goes on.
     }
-    AcquireSRWLockExclusive(&g_outcomeLock);
-    Outcome().emplace(std::move(outcome));  // a move: no allocation, nothing thrown
-    ReleaseSRWLockExclusive(&g_outcomeLock);
+    SetOutcome(std::move(outcome));
     g_busy.store(false);
     return 0;
 }
@@ -491,6 +495,24 @@ void Install(const wchar_t* version, const wchar_t* gameFolderName) noexcept
 {
     g_version    = version;
     g_gameFolder = gameFolderName;
+    try
+    {
+        // The Co-op page's row (settings::kBugReport, an action): its "save" makes a report; it always reads "ready".
+        control::RegisterOption(
+            settings::kBugReport,
+            [](const std::wstring& word) {
+                if (word != L"save")
+                {
+                    return control::Outcome{};
+                }
+                return Save() ? control::Outcome{} : control::Outcome{false, L"a report is still being made"};
+            },
+            [] { return std::wstring(settings::kBugReport.fallback); });
+    }
+    catch (...)
+    {
+        Log(L"bug report: the Co-op page's row could not be registered (out of memory?); the page cannot save one");
+    }
 }
 
 bool Save() noexcept
@@ -498,6 +520,13 @@ bool Save() noexcept
     if (g_busy.exchange(true))
     {
         Log(L"bug report: one is still being made; this press waits for it");
+        try
+        {
+            SetOutcome(L"A bug report is still being saved");
+        }
+        catch (...)
+        {
+        }
         return false;
     }
     // The report's thread runs the mod's code: the mod stays loaded from here on.
@@ -505,6 +534,13 @@ bool Save() noexcept
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                        reinterpret_cast<LPCWSTR>(&Save), &self);
     Log(L"bug report: started");
+    try
+    {
+        SetOutcome(L"Saving a bug report...");  // before the thread: its outcome always comes after and replaces this
+    }
+    catch (...)
+    {
+    }
     if (HANDLE thread = CreateThread(nullptr, 0, &Run, nullptr, 0, nullptr); thread != nullptr)
     {
         CloseHandle(thread);
@@ -512,6 +548,13 @@ bool Save() noexcept
     }
     g_busy.store(false);
     Log(L"bug report: NOT started (no thread)");
+    try
+    {
+        SetOutcome(L"Bug report NOT saved: it could not start");
+    }
+    catch (...)
+    {
+    }
     return false;
 }
 
@@ -519,17 +562,10 @@ bool Save() noexcept
 
 void RegisterCommands()
 {
-    control::Register({.name  = L"bug-report",
-                       .shape = control::Shape::None,
-                       .help  = L"saves a bug report zip (the newest logs, the settings files, a crash dump written since), as the "
-                                L"Co-op page's row does",
-                       .set   = [](const control::Value&) {
-                           return Save() ? control::Outcome{} : control::Outcome{false, L"a report is still being made"};
-                       }});
     control::Register({.name  = L"bug-report.state",
                        .shape = control::Shape::Word,
                        .words = {L"idle", L"busy"},
-                       .help  = L"(read only) busy while a bug report is being made, else idle",
+                       .help  = L"busy while a bug report is being made, else idle",
                        .get   = [] { return control::Value{std::wstring(g_busy.load() ? L"busy" : L"idle")}; }});
 }
 

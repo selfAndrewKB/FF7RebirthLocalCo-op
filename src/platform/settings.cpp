@@ -64,7 +64,7 @@ std::wstring KeysNotInTable(const std::wstring& path)
             const bool known = std::any_of(kOptions.begin(), kOptions.end(), [&](const Option* o) {
                 const bool sectionMatches = _wcsicmp(o->section, section.c_str()) == 0 ||
                                             (o->formerSection != nullptr && _wcsicmp(o->formerSection, section.c_str()) == 0);
-                return sectionMatches && _wcsicmp(o->key, key.c_str()) == 0;
+                return !o->action && sectionMatches && _wcsicmp(o->key, key.c_str()) == 0;  // an action is never in the file
             });
             if (!known)
             {
@@ -129,11 +129,15 @@ void LoadUnguarded()
     for (std::size_t i = 0; i < kOptions.size(); ++i)
     {
         const Option& option = *kOptions[i];
+        if (option.action)
+        {
+            continue;  // a Co-op page action holds no choice
+        }
         if (g_readings[i].source == Source::Invalid)
         {
             LogWarning(L"settings: {}", InvalidText(option, g_readings[i]));
         }
-        summary += std::format(L"{}{} = {} ({})", i == 0 ? L"" : L", ", option.key, g_readings[i].word, SourceWord(g_readings[i].source));
+        summary += std::format(L"{}{} = {} ({})", summary.empty() ? L"" : L", ", option.key, g_readings[i].word, SourceWord(g_readings[i].source));
     }
     if (exists)
     {
@@ -193,6 +197,11 @@ std::wstring Why(const Option& option)
 
 bool Save(const Option& option, const std::wstring& word)
 {
+    if (option.action)
+    {
+        LogWarning(L"settings: [{}] {} is a Co-op page action, never saved", option.section, option.key);
+        return false;
+    }
     const auto    index   = IndexOf(option);
     const Reading judged  = Judge(option, word);
     if (!index || judged.source != Source::File)

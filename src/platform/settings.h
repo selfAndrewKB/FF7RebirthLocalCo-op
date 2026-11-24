@@ -10,8 +10,8 @@
 // so an option is described once. A word is read trimmed, lower-cased and with its spaces and commas removed (`1 3 2`,
 // `1, 3, 2` and `132` are one word).
 // A missing file or key is the default. The file is the table's own: Load writes it from the table after reading it
-// (platform/settings_write.h: every option with its Co-op page name, help, words and default, the values kept, a key
-// the table no longer has dropped), so nothing in it is a hand-kept copy that can go stale; the repository ships no
+// (platform/settings_write.h: every option but a Co-op page action, with its Co-op page name, help, words and default,
+// the values kept, a key the table no longer has dropped), so nothing in it is a hand-kept copy that can go stale; the repository ships no
 // copy. The Co-op page saves each choice it applies the same way (Save); the console and the keys change an option for
 // the session only. Judge, WordList, WhyText, InvalidText and the file text and write need no game and are tested on
 // the host (tests/settings_test.cpp). Game thread. A row is in the table once an owner answers it.
@@ -51,6 +51,9 @@ struct Option
     // A second section the file may hold the option's key in (null: none): read there when its own section has no value,
     // so the word is kept, and the file then written with it in its own section.
     const wchar_t*                  formerSection = nullptr;
+    // A Co-op page row that does something rather than holds a choice: choosing its second word runs its command. It is
+    // never read from or written to the file, and always reads its first word.
+    bool                            action = false;
 };
 
 /// The option has a row in the game's own Options screen, not on the Co-op page.
@@ -349,13 +352,25 @@ inline constexpr Option kResponsivenessThree{  // camera/seat_responsiveness
     false, L"Responsiveness (Player 3)", kResponsivenessWords,
     L"Set camera responsiveness for Player 3. The higher the number, the more responsive the camera will be.",
     false, true};
+// The bug report (platform/bug_report): a row of the Co-op page's own that saves one.
+inline constexpr std::array<const wchar_t*, 2> kBugReportWords{L"ready", L"save"};
+inline constexpr std::array<const wchar_t*, 2> kBugReportLabels{L"Ready", L"Save Now"};
+inline constexpr Option kBugReport{  // platform/bug_report
+    L"Support", L"bug-report", kBugReportWords, L"ready",
+    L"save saves a bug report zip in the mod's reports folder: the newest logs, the settings files and a crash dump "
+    L"written since, if any",
+    false, L"Save Bug Report", kBugReportLabels,
+    L"Saves a zip to attach to a bug report: the latest logs, the settings and a recent crash dump if there is one (it "
+    L"holds the game's memory). Find it in Mods\\LocalSplitScreen\\reports.",
+    false, false, nullptr, true};
 /// Every option, in the order the settings file lists them.
 inline constexpr std::array kOptions{&kMultiMonitor,     &kMonitors,      &kColumnOrder,
                                      &kTwoPlayerSplit,  &kThreePlayerSplit, &kHorizontalFov,
                                      &kVerticalFov,     &kHudScale,         &kHudScaleTwo,      &kHudScaleThree,    &kMenuSlow,         &kBattleWarps,
                                      &kEnemyDamage,     &kEnemyHp,          &kBossHp,
                                      &kEnemyStagger,    &kExpGain,          &kApGain,
-                                     &kLeadHolder,      &kOwnChocobo,       &kEnemiesNotice,    &kResponsivenessTwo, &kResponsivenessThree};
+                                     &kLeadHolder,      &kOwnChocobo,       &kEnemiesNotice,    &kBugReport,         &kResponsivenessTwo,
+                                     &kResponsivenessThree};
 
 /// The option is a row of the table (Of and Why answer by the row).
 consteval bool Listed(const Option& option)
@@ -371,7 +386,8 @@ static_assert(Listed(kMultiMonitor) && Listed(kMonitors) && Listed(kColumnOrder)
                   Listed(kMenuSlow) &&
                   Listed(kBattleWarps) && Listed(kEnemiesNotice) &&
                   Listed(kEnemyDamage) && Listed(kEnemyHp) && Listed(kBossHp) && Listed(kEnemyStagger) && Listed(kExpGain) &&
-                  Listed(kApGain) && Listed(kLeadHolder) && Listed(kOwnChocobo) && Listed(kResponsivenessTwo) && Listed(kResponsivenessThree),
+                  Listed(kApGain) && Listed(kLeadHolder) && Listed(kOwnChocobo) && Listed(kBugReport) && Listed(kResponsivenessTwo) &&
+                  Listed(kResponsivenessThree),
               "every option is a row of kOptions");
 
 /// Where an option's word came from.

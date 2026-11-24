@@ -21,14 +21,15 @@
 
 namespace lss::platform::bug_report {
 
-/// The mod's version for the summary, and the game's own folder name under Documents/My Games.
+/// The mod's version for the summary, and the game's own folder name under Documents/My Games; registers the Co-op page's
+/// row (settings::kBugReport), which is also the console's `bug-report save`.
 void Install(const wchar_t* version, const wchar_t* gameFolderName) noexcept;
 
 /// Starts a report on its own thread; false (logged) if one is still being made.
 bool Save() noexcept;
 
 #if LSS_DEV
-/// The `bug-report` command.
+/// The `bug-report.state` reading.
 void RegisterCommands();
 #endif
 

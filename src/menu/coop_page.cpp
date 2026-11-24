@@ -388,7 +388,8 @@ std::uint64_t ResetConfirm(void* page, std::uint64_t a2, std::uint64_t a3)
     return result;
 }
 
-/// The queued commits, each through its option's console command (as the console and the keys run them), then saved.
+/// The queued commits, each through its option's console command (as the console and the keys run them), then saved
+/// (an action, which holds no choice, is not).
 void RunQueued() noexcept
 try
 {
@@ -413,7 +414,7 @@ try
         platform::Log(L"{}: {} set to {} ({} {}){}{}", WhereOf(row), row.label,
                       row.wordLabels[static_cast<std::size_t>(value - rules::RowMin(row))], row.key, *word,
                       outcome.ok ? L"" : L"; refused: ", outcome.ok ? std::wstring() : outcome.detail);
-        if (outcome.ok)
+        if (outcome.ok && !row.action)
         {
             settings::Save(row, *word);  // the next start reads the choice (logged either way)
         }
