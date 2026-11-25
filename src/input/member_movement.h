@@ -77,6 +77,12 @@ bool NotifyInPrimaryScope(int seat, void (*notify)(void* actor, void* context), 
 /// launch pad's Accel). False, calling nothing, when a scope could not be held. Game thread.
 bool InPrimaryScopeWithButtons(int seat, const void* member, void (*call)(void* context), void* context) noexcept;
 
+/// The same with the seat's pad's sticks and buttons and its player as the primary controller, for a game call made in the
+/// member's own tick that reads the merged pads and player 1's controller (a control state's tick: the hold and throw).
+/// The buttons are optional, as in the member's own tick. False, calling nothing, when the sticks or the primary scope
+/// could not be held. Game thread.
+bool InPadScopes(int seat, const void* member, void (*call)(void* context), void* context) noexcept;
+
 /// Removes the rows of a seat's ridden chocobo's own prompt handles with the game's handle clear (as the chocobo
 /// state's own deactivate does), at the end of the seat's ride. Game thread.
 void ClearRideRows(void* chocoboState) noexcept;

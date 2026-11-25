@@ -152,6 +152,7 @@ add_library(LocalSplitScreen SHARED
     src/rides/chocobo_ride.cpp
     src/rides/scour_scent.cpp
     src/rides/treasure_hint.cpp
+    src/rides/cait_sith_ride.cpp
     src/rides/chocobo_call.cpp
     src/rides/chocobo_exits.cpp
     src/traversal/chocobo_climb.cpp

@@ -430,7 +430,8 @@ namespace {
 
 /// Runs `call` inside the seat's ladder parts `which` (Primary among them) and the member's leader answer, or not at
 /// all.
-bool InSeatScopes(int seat, unsigned which, const void* member, void (*call)(void* context), void* context) noexcept
+bool InSeatScopes(int seat, unsigned which, const void* member, void (*call)(void* context), void* context,
+                  unsigned optional = 0) noexcept
 {
     const int type = MemberType(member);
     if (!players::generation::OnGameThread() || type == kNoType)
@@ -439,7 +440,11 @@ bool InSeatScopes(int seat, unsigned which, const void* member, void (*call)(voi
     }
     seat_ladder::Args args;
     args.seat = seat;
-    const seat_ladder::SeatScopes scopes(which, args);
+    if ((which & seat_ladder::Sticks) != 0)
+    {
+        args.padId = pad_sticks::ControllerIdOf(players::generation::ControllerOf(seat));  // the pad the sticks are read from
+    }
+    const seat_ladder::SeatScopes scopes(which, optional, args);
     if (!scopes.Held())
     {
         return false;
@@ -482,6 +487,12 @@ bool NotifyInPrimaryScope(int seat, void (*notify)(void* actor, void* context), 
 bool InPrimaryScopeWithButtons(int seat, const void* member, void (*call)(void* context), void* context) noexcept
 {
     return InSeatScopes(seat, seat_ladder::Primary | seat_ladder::Buttons, member, call, context);
+}
+
+bool InPadScopes(int seat, const void* member, void (*call)(void* context), void* context) noexcept
+{
+    return InSeatScopes(seat, seat_ladder::Sticks | seat_ladder::Primary | seat_ladder::Buttons, member, call, context,
+                        seat_ladder::Buttons);
 }
 
 void ClearRideRows(void* chocoboState) noexcept

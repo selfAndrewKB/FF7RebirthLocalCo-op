@@ -21,9 +21,14 @@ namespace lss::players::cait_sith {
 
 namespace {
 
-using MoogleFn = void* (*)(const void* character);
+using MoogleFn    = void* (*)(const void* character);
+using TestFn      = std::uint8_t (*)(const void* object);
 
-MoogleFn g_moogleIfOut = nullptr;  // set once at install
+// Set once at install.
+MoogleFn g_moogleIfOut = nullptr;
+TestFn   g_isCaitSith  = nullptr;  // null: no ride state is known (RideState answers kNotCaitSith)
+TestFn   g_mounting    = nullptr;
+TestFn   g_gettingOff  = nullptr;
 
 /// A seat's Moogle and ride flag as of the last tick (index 0, player 1's, unused). Written on the game thread.
 struct SeatMoogleState
@@ -43,8 +48,49 @@ bool Install(const platform::GameImage& image) noexcept
         platform::Log(L"Cait Sith: the game's Moogle lookup differs; the Moogles of players 2 and 3 are not known as theirs");
         return false;
     }
-    g_moogleIfOut = reinterpret_cast<MoogleFn>(*moogle);
+    g_moogleIfOut       = reinterpret_cast<MoogleFn>(*moogle);
+    const auto isCait   = platform::FindFunction(image, facts::kIsCaitSith);
+    const auto mounting = platform::FindFunction(image, facts::kRideMounting);
+    const auto leaving  = platform::FindFunction(image, facts::kRideGettingOff);
+    if (isCait && mounting && leaving)
+    {
+        g_isCaitSith = reinterpret_cast<TestFn>(*isCait);
+        g_mounting   = reinterpret_cast<TestFn>(*mounting);
+        g_gettingOff = reinterpret_cast<TestFn>(*leaving);
+    }
+    else
+    {
+        platform::Log(L"Cait Sith: the game's ride-state helpers differ; his ride is not answered for players 2 and 3");
+    }
     return true;
+}
+
+bool RideKnown() noexcept
+{
+    return g_isCaitSith != nullptr;
+}
+
+int RideState(const void* character) noexcept
+{
+    std::uint8_t isCait = 0;
+    if (character == nullptr || g_isCaitSith == nullptr || !platform::CallGuarded(g_isCaitSith, isCait, character) ||
+        isCait == 0)
+    {
+        return kNotCaitSith;
+    }
+    // The game's own order: mounting, then getting off, then riding while his Moogle is out.
+    const void*  states  = ReadPointer(character, facts::kCaitSithRideStates);
+    std::uint8_t answer  = 0;
+    std::uint8_t out     = 0;
+    if (states != nullptr && platform::CallGuarded(g_mounting, answer, states) && answer != 0)
+    {
+        return kMounting;
+    }
+    if (states != nullptr && platform::CallGuarded(g_gettingOff, answer, states) && answer != 0)
+    {
+        return kGettingOff;
+    }
+    return Read(character, facts::kCaitSithMoogleOut, out) && out != 0 ? kRiding : kNotRiding;
 }
 
 void* MoogleOf(const void* character) noexcept

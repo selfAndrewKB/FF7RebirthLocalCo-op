@@ -26,6 +26,20 @@ bool Install(const platform::GameImage& image) noexcept;
 /// Once per engine tick, game thread: every seat's Moogle and ride flag.
 void Tick() noexcept;
 
+/// Cait Sith's ride as the game's own "pseudo vehicle key 5" answers it for its leader (CaitSith_FieldLeaderRideState),
+/// the same values worked out for any character with the game's own helpers.
+inline constexpr int kNotCaitSith = -1;
+inline constexpr int kNotRiding   = 0;
+inline constexpr int kMounting    = 1;
+inline constexpr int kRiding      = 2;  // his Moogle is out: out of battle he rides it
+inline constexpr int kGettingOff  = 3;
+
+/// The game's ride-state helpers were found: without them RideState answers kNotCaitSith for everyone.
+bool RideKnown() noexcept;
+
+/// `character`'s ride (the values above), or kNotCaitSith for anyone else. Game thread.
+int RideState(const void* character) noexcept;
+
 /// `character`'s Moogle when it is Cait Sith with his Moogle out, else null. Game thread (the game's own call).
 void* MoogleOf(const void* character) noexcept;
 

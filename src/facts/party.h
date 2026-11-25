@@ -299,6 +299,50 @@ inline constexpr std::uint8_t kMoogleDodgeStepBytes[] = {0x48, 0x89, 0x5C, 0x24,
 inline constexpr SlotFact     kMoogleDodgeStep{L"the Moogle battle component's dodge-step slot (+0x738)", 0x1456BA198,
                                            {L"BattleCtrlComp_Vt738_DodgeStep", 0x14168FE08, kMoogleDodgeStepBytes}};
 
+// Cait Sith's ride in the field (RE-cait-sith-seat.md, field levers). His ride state, by the game's own helpers on his
+// ride state controller (+0x18B0): mounting (state 1 current or pending), getting off (state 2), else riding while his
+// Moogle is out (+0x18A8). IsA_EndPlayerCaitSithCharacter(character) -> u8 is the game's class test.
+inline constexpr std::uint32_t kCaitSithMoogleOut   = 0x18A8;  // u8
+inline constexpr std::uint32_t kCaitSithRideStates  = 0x18B0;  // the ride state controller
+inline constexpr std::uint8_t  kIsCaitSithBytes[]    = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0xB8, 0x80,
+                                                        0x00, 0x00, 0x00, 0xE8, 0x58, 0xDF, 0x95, 0x01};
+inline constexpr FunctionFact  kIsCaitSith{L"IsA_EndPlayerCaitSithCharacter", 0x14080DC18, kIsCaitSithBytes};
+inline constexpr std::uint8_t  kRideMountingBytes[]  = {0xB8, 0x28, 0x00, 0x00, 0x00, 0xE8, 0xC6, 0xF1,
+                                                        0xAA, 0x00, 0x48, 0x2B, 0xE0, 0x4C, 0x8B, 0xC9};
+inline constexpr FunctionFact  kRideMounting{L"StateCtrl_IsState1_CurrentOrPending", 0x1416BC9B0, kRideMountingBytes};
+inline constexpr std::uint8_t  kRideGettingOffBytes[] = {0xB8, 0x28, 0x00, 0x00, 0x00, 0xE8, 0xF6, 0xF1,
+                                                         0xAA, 0x00, 0x48, 0x2B, 0xE0, 0x4C, 0x8B, 0xC1};
+inline constexpr FunctionFact  kRideGettingOff{L"StateCtrl_IsState2_CurrentOrPending", 0x1416BC980, kRideGettingOffBytes};
+/// The game's ride questions about him, all answered for the party leader alone: CaitSith_FieldLeaderRideState(), the
+/// "pseudo vehicle key 5"; PrimaryPCModes_AnyVt2A8ForActor(actor, skipMask) -> u8, the ride of a given actor (key 5
+/// skipped by mask bit 0x20; its first instruction a block-aligned register save); the primary player's own question's
+/// tail jump to key 5; the get-off cascade's call of key 5 (crossing a block) and its read of the field leader whose
+/// Moogle it dismounts; the ladder notify's call of Ladder_ForceVehicleGetOff(character) -> bool.
+inline constexpr std::uint8_t   kRideKey5Bytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
+                                                    0x78, 0xE7, 0x17, 0x01, 0x48, 0x2B, 0xE0, 0xB1};
+inline constexpr FunctionFact   kRideKey5{L"CaitSith_FieldLeaderRideState", 0x140FED3FC, kRideKey5Bytes};
+inline constexpr std::uint8_t   kActorRideBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+                                                     0x24, 0x10, 0x57, 0xB8, 0x20, 0x00, 0x00, 0x00};
+inline constexpr FunctionFact   kActorRide{L"PrimaryPCModes_AnyVt2A8ForActor", 0x1407641D0, kActorRideBytes};
+inline constexpr std::size_t    kActorRideFirst      = 5;     // mov [rsp+8], rbx
+inline constexpr std::uint32_t  kActorRideSkipKey5   = 0x20;
+inline constexpr std::uintptr_t kPrimaryRideKey5Jump = 0x140763268;
+inline constexpr std::uintptr_t kGetOffKey5Call      = 0x1416E75EE;
+inline constexpr std::uintptr_t kGetOffCaitSithCall  = 0x142716E76;
+inline constexpr std::uint8_t   kLadderGetOffBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0xB8, 0x30,
+                                                        0x00, 0x00, 0x00, 0xE8, 0x38, 0x46, 0xD1, 0xFE};
+inline constexpr FunctionFact   kLadderGetOff{L"Ladder_ForceVehicleGetOff", 0x143457538, kLadderGetOffBytes};
+inline constexpr std::uintptr_t kLadderGetOffCall = 0x1426F0719;
+/// The control holder's hold-and-throw state (20), every member's, entered by Cait Sith's lift: its tick, (state, float
+/// seconds) -> u8, reads the merged sticks and keys and the primary controller. The state's holder (+0x8) and the
+/// holder's character (a weak at +0x10).
+inline constexpr std::uint8_t kHoldTickBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x74,
+                                                  0x24, 0x20, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41};
+inline constexpr SlotFact     kHoldTick{L"the hold-and-throw state's tick slot (+0x40)", 0x1455FFA00,
+                                    {L"CharCtrlState20_HoldObject_Tick", 0x14315F6D4, kHoldTickBytes}};
+inline constexpr std::uint32_t kCtrlStateHolder     = 0x8;
+inline constexpr std::uint32_t kHolderCharacterWeak = 0x10;
+
 // Battle targeting: the Condition target selector's select, bool(selector, u8 reason, UObject** out), in its vtable's
 // slot +0x88 (the out is written on every path; 0 keeps the current target). RE-p2-enemy-target-bias.md; the slot
 // is replaced by battle/equal_targeting, watched by target_census.

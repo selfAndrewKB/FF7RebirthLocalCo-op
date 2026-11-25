@@ -86,6 +86,7 @@
 #include "renderer/frame_generation.h"
 #include "renderer/me_feedback_once.h"
 #include "renderer/submit_hints.h"
+#include "rides/cait_sith_ride.h"
 #include "rides/chocobo_call.h"
 #include "rides/chocobo_exits.h"
 #include "rides/chocobo_ride.h"
@@ -295,6 +296,8 @@ constexpr std::array kModules{
     Module{Call<&battle::arena_warp::Install>, nullptr},
     // a seat's member on player 1's floor at a lift's start carried with the lift, as the game's own riders
     Module{Call<&world::lift_riders::Install>, &world::lift_riders::Remove},
+    // a seat's Cait Sith's ride answered as player 1's (rider gates, the ladder's get-off); his lift and throw in their scopes
+    Module{Call<&rides::cait_sith_ride::Install>, &rides::cait_sith_ride::Remove},
     // the stop of a walk player 2 or 3 keeps (lead-holder keeps), marked in that player's view only
     Module{Call<&hud::lead_mark::Install>, &hud::lead_mark::Remove},
     // a seat's chocobo vaults without taking both ride framings
@@ -540,6 +543,7 @@ void TickBeforeSession() noexcept
     }
     players::generation::BeginTick(chocobos);
     players::cait_sith::Tick();   // each seat's Cait Sith's Moogle and ride, after the identities
+    rides::cait_sith_ride::Tick();  // a seat's hold that ended
     input::pad_presence::Tick();  // which XInput users answer, once a second; the pad table's re-check from it
     menu::coop_menu::Tick();      // the Co-op row placed on the first tick; the page's changes; its close watched
     feedback::pad_rumble::BeforeTick();   // before the world tick: each seat's controller ordered after player 1's
