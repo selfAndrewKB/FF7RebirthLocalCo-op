@@ -318,12 +318,12 @@ void Add(Report& report, const fs::path& path, const std::string& name)
     ++report.missed;
 }
 
-/// "YYYYMMDD-HHMMSS" now, in UTC.
+/// "YYYY.MM.DD-HH-MM-SS" now, in UTC.
 std::wstring NowStamp()
 {
     SYSTEMTIME utc{};
     GetSystemTime(&utc);
-    return std::format(L"{:04}{:02}{:02}-{:02}{:02}{:02}", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute,
+    return std::format(L"{:04}.{:02}.{:02}-{:02}-{:02}-{:02}", utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute,
                        utc.wSecond);
 }
 

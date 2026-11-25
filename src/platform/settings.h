@@ -362,8 +362,8 @@ inline constexpr Option kBugReport{  // platform/bug_report
     L"save saves a bug report zip in the mod's reports folder: the newest logs, the settings files and a crash dump "
     L"written since, if any",
     false, L"Save Bug Report", kBugReportLabels,
-    L"Saves a zip to attach to a bug report: the latest logs, the settings and a recent crash dump if there is one (it "
-    L"holds the game's memory). Find it in Mods\\LocalSplitScreen\\reports.",
+    L"Saves a zip to attach to a bug report: the latest logs, the settings and a recent crash dump if there is one. Find "
+    L"it in Mods\\LocalSplitScreen\\reports.",
     false, false, nullptr, true};
 /// Every option, in the order the settings file lists them.
 inline constexpr std::array kOptions{&kMultiMonitor,     &kMonitors,      &kColumnOrder,
