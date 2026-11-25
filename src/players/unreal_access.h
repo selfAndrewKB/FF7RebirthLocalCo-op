@@ -94,6 +94,9 @@ UObject* GameInstance() noexcept;
 /// pointer read guarded. Null if the actor, the offset or the field cannot be read. Game thread.
 const std::byte* RootOf(const void* actor) noexcept;
 
+/// The component an actor's RootComponent is attached to (a ride's; Cait Sith's Moogle's root while he rides it), or null.
+const void* RootAttachParent(const void* actor) noexcept;
+
 /// An actor's world location: its RootComponent's world translation (the reflected AActor offset,
 /// found once). False if the actor, its root or the field cannot be read. Game thread.
 bool ActorLocation(const void* actor, float (&out)[3]) noexcept;

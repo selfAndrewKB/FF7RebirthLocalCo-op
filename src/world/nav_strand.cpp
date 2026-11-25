@@ -23,6 +23,7 @@
 #include "platform/log.h"
 #include "platform/verified_code.h"
 #include "players/actor_fields.h"
+#include "players/cait_sith.h"
 #include "players/call_site.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
@@ -120,7 +121,6 @@ constexpr std::uint32_t kStopReasonParked   = 1u << 5;
 // USceneComponent's world transform translation (the location the call site copies, +0x1D0).
 constexpr std::uint32_t kComponentWorldLocation = 0x1D0;
 // USceneComponent::AttachParent (UE4SS's header dump; read null live on a member walking on foot).
-using facts::kSceneComponentAttachParent;
 
 // The nav streaming manager (a native singleton) and its current (leader) cell, three floats.
 constexpr std::uintptr_t kNavStreamManagerGlobal = 0x1491D8508;
@@ -191,6 +191,7 @@ struct Subject
     StrandWatch watch{StrandRules{.holdSeconds = kHoldSeconds}};
     Strand      strand;
     const void* pawn        = nullptr;  // the character whose strand is watched; null: none (the counts are dropped)
+    const void* body        = nullptr;  // the body whose moves are counted (a riding Cait Sith's Moogle; else the same)
     bool        warpWaiting = false;    // its warp waits for another seat's warp to finish (one at a time)
     float       retryIn     = 0.0f;     // seconds until a refused strand warp is asked again (0: none)
 #if LSS_DEV
@@ -435,7 +436,7 @@ std::wstring Places(int seat) noexcept
 float MovedSinceStart(const Subject& subject) noexcept
 {
     float now[3]{};
-    return subject.strand.started && players::unreal::ActorLocation(subject.pawn, now)
+    return subject.strand.started && players::unreal::ActorLocation(subject.body, now)
                ? std::hypot(now[0] - subject.strand.start[0], now[1] - subject.strand.start[1])
                : -1.0f;
 }
@@ -490,7 +491,7 @@ void Status(Subject& subject, const Counts& counts) noexcept
         subject.quiet = true;
         return;  // nothing is read for the line below that level
     }
-    const bool parked = Parked(subject.pawn);
+    const bool parked = Parked(subject.body);
     const bool quiet  = second.refusals == 0 && second.falls == 0 && second.unsafe == 0 && !parked;
     if (quiet && subject.quiet)
     {
@@ -500,7 +501,7 @@ void Status(Subject& subject, const Counts& counts) noexcept
     Line(L"{} in the last second: {} refused move(s) ({} of them falls, longest {:.1f} cm), {} failed safe check(s); "
          L"parked {}; at {}; its {}; {}",
          subject.who, second.refusals, second.falls, second.longest, second.unsafe, parked ? L"yes" : L"no",
-         AtText(subject.pawn), party_warp::AiText(subject.pawn, subject.kind), Places(subject.seat));
+         AtText(subject.body), party_warp::AiText(subject.pawn, subject.kind), Places(subject.seat));
 }
 #else
 void Probe(Subject&, const wchar_t*, bool) noexcept {}  // the AI probe is a dev tool
@@ -514,8 +515,8 @@ void LogEnd(const Subject& subject, const wchar_t* why) noexcept
                   L"failed check(s) while parked, longest {:.1f} cm; moved {:.0f} cm since it began, now at {}, "
                   L"parked {}; {}",
                   subject.who, why, subject.watch.Held(), subject.strand.refusals, subject.strand.falls,
-                  subject.strand.parkChecks, subject.strand.longestMove, MovedSinceStart(subject), AtText(subject.pawn),
-                  Parked(subject.pawn) ? L"yes" : L"no", Places(subject.seat));
+                  subject.strand.parkChecks, subject.strand.longestMove, MovedSinceStart(subject), AtText(subject.body),
+                  Parked(subject.body) ? L"yes" : L"no", Places(subject.seat));
 }
 
 /// Ends a strand in progress (with the last tick's counts, not yet taken) and forgets the character.
@@ -524,7 +525,7 @@ void Close(Subject& subject, const wchar_t* why) noexcept
     const Counts counts = Take(subject);
     if (subject.watch.Stranded())
     {
-        Add(subject.strand, counts, ParkChecks(counts.unsafe, counts.unsafe > 0 && Parked(subject.pawn)));
+        Add(subject.strand, counts, ParkChecks(counts.unsafe, counts.unsafe > 0 && Parked(subject.body)));
         LogEnd(subject, why);
     }
     subject.watch.Reset();
@@ -545,6 +546,7 @@ void Close(Subject& subject, const wchar_t* why) noexcept
 void Aim(Subject& subject, const void* counted, const void* watched, const wchar_t* why) noexcept
 {
     subject.root.store(players::unreal::RootOf(counted), std::memory_order_release);
+    subject.body = counted;
     if (watched != subject.pawn)
     {
         Close(subject, why);
@@ -552,10 +554,11 @@ void Aim(Subject& subject, const void* counted, const void* watched, const wchar
     }
 }
 
-/// The subject's root component is attached to something (a ride).
+/// The subject's root component is attached to something (a ride), other than Cait Sith's own Moogle (moved for him).
 bool Attached(const Subject& subject) noexcept
 {
-    return ReadPointer(players::unreal::RootOf(subject.pawn), kSceneComponentAttachParent) != nullptr;
+    return players::unreal::RootAttachParent(subject.pawn) != nullptr &&
+           players::cait_sith::MountedMoogleOf(subject.pawn) == nullptr;
 }
 
 /// Asks the game's follow warp to bring the subject back (party_warp logs its own outcome). While another seat's warp
@@ -579,6 +582,12 @@ bool RequestWarp(Subject& subject, bool splitShown) noexcept
         return true;
     }
     subject.warpWaiting = false;
+    if (subject.kind == party_warp::Subject::Member && players::cait_sith::MountedMoogleOf(subject.pawn) != nullptr)
+    {
+        // His follow warp would move him alone, off the Moogle he sits on: the Moogle is brought beside player 1 instead
+        // (party_warp logs the answer; a refusal is asked again as a refused follow warp is).
+        return party_warp::Bring(subject.seat, const_cast<void*>(subject.pawn), Attached(subject), splitShown);
+    }
     return party_warp::Start(subject.seat, const_cast<void*>(subject.pawn), subject.kind, Attached(subject), splitShown);
 }
 
@@ -641,19 +650,19 @@ void Step(Subject& subject, bool splitShown, float seconds) noexcept
     }
     // A failed check alone may still end in the game's own return-warp to the safe spot (the collision wall,
     // research/RE-p2-party-leash.md); it strands the character only once the game has parked it.
-    const std::uint32_t parkChecks = ParkChecks(counts.unsafe, counts.unsafe > 0 && Parked(subject.pawn));
+    const std::uint32_t parkChecks = ParkChecks(counts.unsafe, counts.unsafe > 0 && Parked(subject.body));
     Status(subject, counts);
     switch (subject.watch.Step(counts.refusals > 0 || parkChecks > 0, seconds))
     {
         case StrandEvent::Began:
             subject.strand         = {};
-            subject.strand.started = players::unreal::ActorLocation(subject.pawn, subject.strand.start);
+            subject.strand.started = players::unreal::ActorLocation(subject.body, subject.strand.start);
             platform::Log(L"nav strand: {} stranded: the game {} at {} (the world under it is not loaded); {}",
                           subject.who,
                           counts.refusals == 0 ? L"parked it (MOVE_None, stop reason 5)"
                           : counts.falls > 0   ? L"refused its fall (it hangs in the air)"
                                                : L"refused its move",
-                          AtText(subject.pawn), Places(subject.seat));
+                          AtText(subject.body), Places(subject.seat));
             Probe(subject, L"at the strand", true);
             break;
         case StrandEvent::Warp:
@@ -807,7 +816,8 @@ void Tick(bool splitShown) noexcept
         Subject&   memberSubject = g_members[seat];
         void*      member        = players::generation::Active(seat) ? players::generation::MemberOf(seat) : nullptr;
         const bool taken         = member != nullptr && member != memberSubject.pawn;
-        Aim(memberSubject, member, member, kMemberChanged[seat]);
+        // A riding Cait Sith's moves are his Moogle's (he sits on it, attached): its answers are the ones counted.
+        Aim(memberSubject, member != nullptr ? players::cait_sith::MovedBody(member) : nullptr, member, kMemberChanged[seat]);
         if (taken)
         {
             Probe(memberSubject, L"member taken", true);

@@ -13,8 +13,9 @@
 // - Overlap fade: climbing walls, spider walls and one-shot moves fade a character to 0.3 (reason bit 9) while
 //   another party member overlaps it, unless the game's player test says it is the player's; the test answers yes for
 //   a seat's member.
-// Every other character, and everything else in the fades, stays the game's. The seat comes from the character the
-// game hands over. Per seat: the logged states. Game thread.
+// A seat's Cait Sith's Moogle counts as his: never faded either. Every other character, and everything else in the
+// fades, stays the game's. The seat comes from the character the game hands over. Per seat: the logged states. Game
+// thread.
 
 namespace lss::platform {
 class GameImage;

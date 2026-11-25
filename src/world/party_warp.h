@@ -68,8 +68,9 @@ bool Start(int seat, void* pawn, Subject subject, bool attached, bool splitShown
 /// event holding it, not in battle), neither character in a field action, the member its player's (no level's hand to
 /// its AI), not attached to anything, no warp already queued or driven on it. Not the party manager's idle test: that is
 /// the guard of the game's forced follow warps, which this move is not. Installed with the follow warp (its gates' checks
-/// are that install's). `attached`: as for Start. Game thread, outside every seat's scope.
-void Bring(int seat, void* member, bool attached, bool splitShown) noexcept;
+/// are that install's). `attached`: as for Start. A riding Cait Sith is moved by the Moogle he sits on. True once the member
+/// is moved (or a warp already under way on it will). Game thread, outside every seat's scope.
+bool Bring(int seat, void* member, bool attached, bool splitShown) noexcept;
 
 /// Each engine tick: drives a started warp until the game clears it. By seat, `members`: each seat's member (null
 /// when none); `chocobos`: the chocobo each seat's player rides seated (null when not riding). Game thread.

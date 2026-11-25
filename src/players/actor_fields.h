@@ -77,6 +77,12 @@ inline void* RetainedAi(const void* character) noexcept
     return platform::ReadPointer(character, facts::kCharacterRetainedAi);
 }
 
+/// A character's control holder (its move state hands it the move each tick), or null.
+inline void* ControlHolder(const void* character) noexcept
+{
+    return platform::ReadPointer(character, facts::kCharacterControlHolder);
+}
+
 /// A character's move state, or null.
 inline void* MoveState(const void* character) noexcept
 {

@@ -230,7 +230,7 @@ bool OneMenuOpen() noexcept
 /// Player 1's character is in its idle control state: the battle warp's reset to idle cuts nothing.
 bool OneIdle(const void* one) noexcept
 {
-    return ReadField<std::uint8_t>(ReadPointer(one, facts::kCharacterControlHolder), facts::kCharCtrlHolderState) ==
+    return ReadField<std::uint8_t>(players::actor_fields::ControlHolder(one), facts::kCharCtrlHolderState) ==
            facts::kControlStateIdle;
 }
 
@@ -286,7 +286,7 @@ const wchar_t* OneRefusal(void* one, int starter, const void* anchor, const floa
     {
         return L"player 1's command menu is open (close it first)";
     }
-    if (ReadPointer(one, facts::kCharacterControlHolder) == nullptr)
+    if (players::actor_fields::ControlHolder(one) == nullptr)
     {
         return L"player 1's control state not read";
     }

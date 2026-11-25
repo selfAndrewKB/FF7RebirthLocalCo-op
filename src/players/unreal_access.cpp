@@ -2,6 +2,7 @@
 
 #include "facts/engine.h"
 #include "platform/guarded.h"
+#include "platform/guarded_read.h"
 #include "players/object_slot.h"
 
 #include <Unreal/CoreUObject/UObject/Class.hpp>
@@ -144,6 +145,11 @@ const std::byte* RootOf(const void* actor) noexcept
     }
     const std::byte* root = nullptr;
     return platform::CopyGuarded(&root, static_cast<const std::byte*>(actor) + offset, sizeof(root)) ? root : nullptr;
+}
+
+const void* RootAttachParent(const void* actor) noexcept
+{
+    return platform::ReadPointer(RootOf(actor), facts::kSceneComponentAttachParent);
 }
 
 namespace {

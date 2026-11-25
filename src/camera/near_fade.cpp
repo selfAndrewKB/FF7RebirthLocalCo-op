@@ -8,6 +8,7 @@
 #include "platform/image.h"
 #include "platform/log.h"
 #include "platform/verified_code.h"
+#include "players/cait_sith.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
 
@@ -83,10 +84,11 @@ std::size_t Index(int seat) noexcept
     return static_cast<std::size_t>(seat);
 }
 
-/// The built seat whose member `actor` is while its player is in, or 0. Game thread.
+/// The built seat whose member `actor` is while its player is in, or 0; a seat's Cait Sith's Moogle is his, so it is
+/// never faded by player 1's camera either. Game thread.
 int MemberSeat(const void* actor) noexcept
 {
-    const int seat = players::generation::SeatOfMember(actor);
+    const int seat = players::cait_sith::SeatOfBody(actor);
     return players::SeatBuilt(seat) && players::generation::Active(seat) ? seat : 0;
 }
 
@@ -164,8 +166,8 @@ void Kick(void* fadeManager, void* actor, void* unused, const void* cameraLocati
     reinterpret_cast<KickFn>(g_kickCall.Original())(fadeManager, actor, unused, cameraLocation);
 }
 
-/// Phase A's resolve of a trace hit's actor (game thread): a seat's character, or anything attached to it (a weapon),
-/// resolves to none, so the game skips the hit.
+/// The occluder trace's resolve of a hit's actor (game thread): a seat's character or Moogle, or anything attached to it
+/// (a weapon), resolves to none, so the game skips the hit.
 void* HitActor(const void* weak) noexcept
 {
     void* actor = reinterpret_cast<WeakGetFn>(g_hitCall.Original())(weak);

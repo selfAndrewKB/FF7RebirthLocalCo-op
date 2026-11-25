@@ -111,4 +111,7 @@ struct HandlesTick
 HandlesTick TickRideHandles(int seat, const void* member, void* state, const void* chocobo, const void* component,
                             float deltaTime, HandlesFn engine, bool sample) noexcept;
 
+/// `state` is Cait Sith's move state (his own subclass, with his Moogle row). False when his class is not known.
+bool IsCaitSithState(const void* state) noexcept;
+
 }  // namespace lss::input::member_movement

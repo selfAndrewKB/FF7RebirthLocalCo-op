@@ -10,6 +10,7 @@
 #include "facts/move_state.h"
 #include "facts/party.h"
 #include "facts/vehicles.h"
+#include "input/cait_sith_watch.h"
 #include "input/climb_context.h"
 #include "input/move_state.h"
 #include "input/pad_buttons.h"
@@ -247,6 +248,7 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
     // The breakable boxes' leader-near byte answered for the member before its throw selection runs in the tick, for
     // player 1 again after (world/shooting_targets).
     world::shooting_targets::RefreshFor(member);
+    cait_sith_watch::BeforeTick(seat);  // a riding Cait Sith's Moogle holder as the frame left it (Debug)
     const bool ticked = GuardedTick(state, deltaTime);
     world::shooting_targets::RefreshForPlayerOne();
     if (!ticked)
@@ -256,6 +258,7 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
         return;
     }
     ClearFieldActionRows(seat, state);
+    cait_sith_watch::AfterTick(seat, state, deltaTime);  // what the tick handed his Moogle, and how it moved (Debug)
     rides::wheelie_ride::AfterMemberTick(controller, member);  // a Wheelie walk-in the tick answered yes to: boarded here
 }
 
@@ -265,7 +268,7 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
 const wchar_t* MoveStateRefusal(void* controller, void* member, void* state) noexcept
 {
     const std::uintptr_t vtable = VTableOf(state);
-    if (vtable != g_moveStateVTable && (g_caitSithVTable == 0 || vtable != g_caitSithVTable))
+    if (vtable != g_moveStateVTable && !IsCaitSithState(state))
     {
         return L"its move state is of a class the tick does not know";
     }
@@ -404,6 +407,11 @@ void Tick(int seat, void* controller, void* member) noexcept
                       L"{}'s member is no longer ticked this session",
                       players::SeatName(seat));
     }
+}
+
+bool IsCaitSithState(const void* state) noexcept
+{
+    return g_caitSithVTable != 0 && state != nullptr && VTableOf(state) == g_caitSithVTable;
 }
 
 players::StageCounters& Counters(int seat) noexcept

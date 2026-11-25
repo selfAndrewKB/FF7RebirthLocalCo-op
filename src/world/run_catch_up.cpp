@@ -5,6 +5,7 @@
 #include "platform/image.h"
 #include "platform/log.h"
 #include "platform/verified_code.h"
+#include "players/cait_sith.h"
 #include "players/describe.h"
 #include "players/seats.h"
 #include "players/unreal_access.h"
@@ -178,12 +179,14 @@ try
     constexpr std::array<float, 4>          kTurns{0.0f, 35.0f, -35.0f, 180.0f};
     constexpr std::array<const wchar_t*, 4> kSides{L"toward the walk's point", L"to one side of the walk", L"to the other side",
                                                    L"behind it"};
+    // A riding Cait Sith is moved by his Moogle: he goes with it, attached (the move on him alone would not hold).
+    void* const    body     = players::cait_sith::MovedBody(member);
     float          point[3] = {};
     const wchar_t* side     = nullptr;
     for (std::size_t i = 0; i < kTurns.size() && side == nullptr; ++i)
     {
         float candidate[3] = {};
-        if (catch_up_move::PointAround(member, oneAt, base + kTurns[i] * kPi / 180.0f, catch_up_move::kFollowerCm, candidate) &&
+        if (catch_up_move::PointAround(body, oneAt, base + kTurns[i] * kPi / 180.0f, catch_up_move::kFollowerCm, candidate) &&
             rules::RunCrosses(shape, candidate, to) && !catch_up_move::SpotTaken(candidate, member))
         {
             point[0] = candidate[0];
@@ -207,7 +210,7 @@ try
     {
         return false;  // a move it could not be told apart from the next: the hand goes on as before
     }
-    if (!catch_up_move::Move(member, point, std::atan2(to[1] - point[1], to[0] - point[0]) * 180.0f / kPi))
+    if (!catch_up_move::Move(body, point, std::atan2(to[1] - point[1], to[0] - point[0]) * 180.0f / kPi))
     {
         platform::LogWarning(L"run catch-up: the move of {} raised; it may stand where it was", who);
         return false;

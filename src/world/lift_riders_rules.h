@@ -1,60 +1,71 @@
 #pragma once
 
-// Which seat's member a lift ride carries with player 1 (world/lift_riders.h applies it), as a pure rule. A member is
-// carried when it stands on player 1's floor (the same movement base, the game's own test for the ride's safe list)
-// and near player 1's character: the ride carries each rider at its place relative to the lift's socket, so a member
-// on the same floor component but away from the lift (a large shared floor) must not be taken. A member in the air
-// (no base on that frame), or player 1's character in the air, is named as such.
-// Host-tested (tests/lift_riders_rules_test.cpp).
+// Who a lift ride boards (world/lift_riders.h applies it), as pure rules. Every playing seat's member is boarded as the
+// game boards its AI followers, unless something else has it (a field action, a ride, a level's hand to its AI). Player
+// 1's character is boarded only when it does not stand on the lift: a player 1 who pressed a switch in the car keeps
+// the single-player ride, untouched. A boarded character more than the game's own 80 cm from its slot is warped onto
+// it. Host-tested (tests/lift_riders_rules_test.cpp).
 
+#include <cmath>
 #include <cstdint>
 
 namespace lss::world::lift_riders_rules {
 
-inline constexpr float kNearCm  = 1000.0f;  // in the ground plane: wider than any lift's floor
-inline constexpr float kLevelCm = 300.0f;   // and in height
+/// The game's straggler distance: phase 1 warps a follower farther than this from its slot.
+inline constexpr float kStragglerCm = 80.0f;
 
-enum class Verdict
+/// The squared distance between two points, square centimetres.
+constexpr float DistanceSquared(const float a[3], const float b[3]) noexcept
 {
-    Carried,
-    LeaderInAir,  // player 1's character has no movement base
-    InAir,        // the member has none
-    OtherFloor,   // a base, not player 1's
-    TooFar,       // player 1's floor, but away from player 1's character
-    NoTag,        // no first tag to name it by
-};
-
-/// The verdict for a member standing on `base`, `flatCm` and `heightCm` from player 1's character on `floor`, its first
-/// tag `tag`.
-constexpr Verdict Judge(const void* floor, const void* base, float flatCm, float heightCm, std::uint64_t tag) noexcept
-{
-    return floor == nullptr                                                           ? Verdict::LeaderInAir
-           : base == nullptr                                                          ? Verdict::InAir
-           : base != floor                                                            ? Verdict::OtherFloor
-           : !(flatCm < kNearCm && heightCm < kLevelCm && heightCm > -kLevelCm)       ? Verdict::TooFar
-           : tag == 0                                                                 ? Verdict::NoTag
-                                                                                      : Verdict::Carried;
+    const float x = a[0] - b[0];
+    const float y = a[1] - b[1];
+    const float z = a[2] - b[2];
+    return x * x + y * y + z * z;
 }
 
-/// Why a member is not carried, for the log line; null when it is.
-constexpr const wchar_t* Why(Verdict verdict) noexcept
+/// The distance between two points, centimetres.
+inline float DistanceCm(const float a[3], const float b[3]) noexcept
 {
-    switch (verdict)
-    {
-        case Verdict::Carried:
-            return nullptr;
-        case Verdict::LeaderInAir:
-            return L"player 1's character stands on nothing at the ride's start (in the air?)";
-        case Verdict::InAir:
-            return L"it stands on nothing at the ride's start (in the air?)";
-        case Verdict::OtherFloor:
-            return L"it does not stand on player 1's floor";
-        case Verdict::TooFar:
-            return L"it stands on player 1's floor but away from player 1's character";
-        case Verdict::NoTag:
-            return L"it has no tag";
-    }
-    return L"?";
+    return std::sqrt(DistanceSquared(a, b));
+}
+
+/// `feet` is farther than the game's straggler distance from `slot` (both feet points, centimetres).
+constexpr bool OffSlot(const float feet[3], const float slot[3]) noexcept
+{
+    return DistanceSquared(feet, slot) > kStragglerCm * kStragglerCm;
+}
+
+/// What a seat's member is doing at the ride's start, as far as boarding cares.
+struct Member
+{
+    std::uint64_t tag            = 0;      // its first tag, the name the slot map keys it by
+    bool          heldByStory    = false;  // its controller is not its player's (a level's hand to its AI)
+    bool          inFieldAction  = false;  // a ladder, a climb, a crawl, the grappling hook
+    bool          attached       = false;  // its root is attached to something
+    bool          onOwnPartner   = false;  // that something is its own partner character (Cait Sith on his Moogle)
+};
+
+/// Why a seat's member is not boarded, for the log line; null when it is.
+constexpr const wchar_t* Refusal(const Member& member) noexcept
+{
+    return member.tag == 0                             ? L"it has no tag to name it by"
+           : member.heldByStory                        ? L"the story holds it (its AI has it)"
+           : member.inFieldAction                      ? L"it is in a field action"
+           : member.attached && !member.onOwnPartner   ? L"it is attached to something (riding?)"
+                                                       : nullptr;
+}
+
+/// Player 1's character at the ride's start.
+enum class Leader
+{
+    Aboard,  // it stands on the lift: left as in single player
+    Board,   // it stands elsewhere: boarded with the seats
+    NoLift,  // the lift's mesh is not known: left as in single player
+};
+
+constexpr Leader JudgeLeader(const void* liftMesh, const void* leaderBase) noexcept
+{
+    return liftMesh == nullptr ? Leader::NoLift : leaderBase == liftMesh ? Leader::Aboard : Leader::Board;
 }
 
 }  // namespace lss::world::lift_riders_rules

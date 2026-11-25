@@ -74,6 +74,7 @@
 #include "platform/command_registry.h"
 #include "platform/log.h"
 #include "platform/settings.h"
+#include "players/cait_sith.h"
 #include "players/generation.h"
 #include "players/local_players.h"
 #include "players/split_layout.h"
@@ -185,6 +186,8 @@ constexpr std::array kModules{
     // The party leader answering a seat's member for one of the game's calls: first, so the modules that check it
     // at their own install come after it; every other holder takes a scope at tick time (an unheld scope refuses).
     Module{Call<&scopes::leader_scope::Install>, nullptr},
+    // a seat's Cait Sith's Moogle known as that seat's (the game's own lookup), before the modules that ask whose it is
+    Module{Call<&players::cait_sith::Install>, nullptr},
     // which physical pad answers each player's slot (identity until changed); a pad no player holds never pauses
     Module{Call<&input::pad_table::Install>, &input::pad_table::Remove},
     // the keyboard as one more device: Tab held opens its player's window or adds a player on it; its window's keys
@@ -530,6 +533,7 @@ void TickBeforeSession() noexcept
         chocobos[seat] = rides::chocobo_ride::DrivenChocobo(seat);
     }
     players::generation::BeginTick(chocobos);
+    players::cait_sith::Tick();   // each seat's Cait Sith's Moogle and ride, after the identities
     input::pad_presence::Tick();  // which XInput users answer, once a second; the pad table's re-check from it
     menu::coop_menu::Tick();      // the Co-op row placed on the first tick; the page's changes; its close watched
     feedback::pad_rumble::BeforeTick();   // before the world tick: each seat's controller ordered after player 1's

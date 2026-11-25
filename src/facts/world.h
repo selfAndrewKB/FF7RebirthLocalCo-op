@@ -136,4 +136,54 @@ inline constexpr float kIdentityTransformValue[12] = {0, 0, 0, 1, 0, 0, 0, 0, 1,
 /// in the ride's safe list compares it with the leader's.
 inline constexpr std::uint32_t kCharacterMovementBase = 0x2A0;
 
+/// The ride's boarding (RE-lift-boarding.md). Its first step, EndActionControlLift_Phase0_SendFollowersToSlots(cmd),
+/// called once from the command's tick: the builder (includeLeader = 0) at the call below fills the command's slot map,
+/// one slot per name, then each name's character is asked to walk to its slot (Character_RequestAIState_OnBrain(FName
+/// key, brain 12, desc) -> bool, at its one call; the caller frees the desc) and the phase becomes 1. Phase 1 warps
+/// whoever is still more than 80 cm from its slot with EndActor_WarpByIface(bool, actor, const FRotator*, const FVector*
+/// feet) -> bool, the rotator made from the slot's quaternion by FQuat_ToRotator(const float quat[4], FRotator* out) ->
+/// out. The warp has no controller or leader test; the leader's own after-warp step tells the party manager.
+inline constexpr std::uint8_t kLiftPhaseZeroBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74,
+                                                       0x24, 0x18, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41,
+                                                       0x56, 0x41, 0x57, 0xB8, 0x50, 0x03, 0x00, 0x00};
+inline constexpr FunctionFact   kLiftPhaseZero{L"EndActionControlLift_Phase0_SendFollowersToSlots", 0x1414B8FF4,
+                                             kLiftPhaseZeroBytes};
+inline constexpr std::uintptr_t kLiftTickPhaseZeroCall = 0x14094470F;
+inline constexpr std::uintptr_t kLiftSlotNamesCall     = 0x1414B9055;
+inline constexpr std::uint8_t   kRequestAiStateBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
+                                                          0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57,
+                                                          0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8, 0x5E, 0x0F};
+inline constexpr FunctionFact   kRequestAiState{L"Character_RequestAIState_OnBrain", 0x14123AC08, kRequestAiStateBytes};
+inline constexpr std::uintptr_t kLiftSlotWalkCall  = 0x1414B939C;
+inline constexpr std::uint8_t   kActorWarpBytes[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
+                                                      0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57,
+                                                      0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8, 0x06, 0xCC};
+inline constexpr FunctionFact   kActorWarp{L"EndActor_WarpByIface", 0x14127EF60, kActorWarpBytes};
+inline constexpr std::uint8_t   kQuatToRotatorBytes[] = {0x40, 0x53, 0xB8, 0xB0, 0x00, 0x00, 0x00, 0xE8,
+                                                         0x58, 0x0F, 0x70, 0x01, 0x48, 0x2B, 0xE0, 0xC5,
+                                                         0xF8, 0x29, 0xB4, 0x24, 0xA0, 0x00, 0x00, 0x00};
+inline constexpr FunctionFact   kQuatToRotator{L"FQuat_ToRotator", 0x140A6AC1C, kQuatToRotatorBytes};
+/// The command's lift actor, as the first step and the attach find it: a handle {vtable, the row's 16 bytes at +0x60,
+/// the byte at +0x70} resolved by EndObjectHandle_Resolve(const handle*) -> actor; the vtable from the step's own `lea`.
+/// The lift's skeletal mesh (+0x238) is what the attach makes every rider's base, and what a rider stands on.
+inline constexpr std::uint8_t   kLiftHandleResolveBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x7C,
+                                                             0x24, 0x20, 0x55, 0x48, 0x8B, 0xEC, 0xB8, 0x40,
+                                                             0x00, 0x00, 0x00, 0xE8, 0xDC, 0x4F, 0x22, 0x01};
+inline constexpr FunctionFact   kLiftHandleResolve{L"EndObjectHandle_Resolve", 0x140F46B8C, kLiftHandleResolveBytes};
+inline constexpr std::uintptr_t kLiftHandleVTableLea = 0x1414B90BA;  // lea rax, [rip+disp32]
+inline constexpr std::size_t    kLiftHandleSize      = 0x28;  // the handle as the step builds it on its stack
+inline constexpr std::uint32_t  kLiftHandleRow       = 0x08;  // the row's 16 bytes
+inline constexpr std::uint32_t  kLiftHandleRowFlag   = 0x18;  // the row's byte
+inline constexpr std::size_t    kLiftRowSize         = 16;
+inline constexpr std::uint8_t   kLeaRaxOpcode[]      = {0x48, 0x8D, 0x05};
+inline constexpr std::uint32_t  kLiftCmdPhase        = 0x30;   // u8: 1 once the slots are made
+inline constexpr std::uint32_t  kLiftCmdRow          = 0x60;   // 16 bytes, then the byte at +0x70
+inline constexpr std::uint32_t  kLiftCmdRowFlag      = 0x70;
+inline constexpr std::uint32_t  kLiftCmdSlots        = 0x80;   // TMap<FName, FTransform>'s sparse array
+inline constexpr std::uint32_t  kLiftSlotElement     = 0x50;   // key +0, rotation quat +0x10, location +0x20
+inline constexpr std::uint32_t  kLiftSlotRotation    = 0x10;
+inline constexpr std::uint32_t  kLiftSlotLocation    = 0x20;
+inline constexpr std::uint32_t  kLiftMesh            = 0x238;
+inline constexpr std::uint8_t   kLiftSlotsPhase      = 1;
+
 }  // namespace lss::facts

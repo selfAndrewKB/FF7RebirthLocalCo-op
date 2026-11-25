@@ -43,8 +43,9 @@ bool Move(void* character, const float point[3], float yawDegrees, const float* 
 bool SpotTaken(const float at[3], const void* except) noexcept;
 
 /// The first of `yawsRadians`, in order, along which PointAround finds a point `distanceCm` from `origin` that no other
-/// player's character stands on (SpotTaken, `querier` excepted): its index, the point in `out`; nullopt when none.
+/// player's character stands on (SpotTaken, `except` excepted: null, the querier itself; the character a ridden querier
+/// carries otherwise): its index, the point in `out`; nullopt when none.
 std::optional<std::size_t> FirstFreePoint(void* querier, const float origin[3], std::span<const float> yawsRadians,
-                                          float distanceCm, float out[3]) noexcept;
+                                          float distanceCm, float out[3], const void* except = nullptr) noexcept;
 
 }  // namespace lss::world::catch_up_move

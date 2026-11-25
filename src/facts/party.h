@@ -115,6 +115,23 @@ inline constexpr std::uint32_t kCharacterPlayerControlled    = 0x625;
 inline constexpr std::uint32_t kCharacterActorInterface = 0x4B8;
 inline constexpr std::uint32_t kActorTypeGetSlot        = 0x1B0;  // u8 (interface)
 inline constexpr std::uint32_t kActorTypeSetSlot        = 0x1B8;  // void (interface, u8 type)
+inline constexpr std::uint32_t kActorFeetSlot           = 0x130;  // float* (interface, float out[4]): the feet point
+
+// Cait Sith (EndPlayerCaitSithCharacter, RE-cait-sith-seat.md): his Moogle is a separate character in his weapon slot 2,
+// out while +0x18A8 is set and ridden while +0x18A9 is. CaitSith_GetMoogleIfOut(character) -> the Moogle when the
+// character is Cait Sith with it out, else null (the game's own class test and flag read).
+inline constexpr std::uint8_t kCaitSithMoogleIfOutBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
+                                                             0x84, 0x7E, 0xA0, 0x01, 0x48, 0x2B, 0xE0, 0x48,
+                                                             0x8B, 0xD9, 0x48, 0x85, 0xC9, 0x74, 0x0D, 0xE8};
+inline constexpr FunctionFact  kCaitSithMoogleIfOut{L"CaitSith_GetMoogleIfOut", 0x140763CF0, kCaitSithMoogleIfOutBytes};
+inline constexpr std::uint32_t kCaitSithMounted = 0x18A9;  // u8
+/// The Moogle's battle-control component (FEndCharacterControllerComponentBattleFatMoogle): its owner, Cait Sith (a
+/// FWeakObjectPtr). The game answers its questions about the Moogle (the leader test, a player's hit) from it.
+inline constexpr std::uint32_t kFatMoogleComponentOwner = 0x3E8;
+/// The move a move state hands a character's control holder each tick (Cait Sith's hands his Moogle's while he rides):
+/// the direction and the direction times the speed (FVector each).
+inline constexpr std::uint32_t kCharCtrlHolderMoveDirection = 0x24;
+inline constexpr std::uint32_t kCharCtrlHolderMoveScaled    = 0x18;
 inline constexpr std::uint8_t  kActorTypePlayer         = 0;
 inline constexpr std::uint8_t  kActorTypeParty          = 1;
 // The character's control holder (IsUCPC_Core: mov rcx,[rcx+638h]): its vt+0x40 gives the input component, its

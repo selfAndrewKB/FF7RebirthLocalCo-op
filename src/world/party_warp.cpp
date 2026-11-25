@@ -9,6 +9,7 @@
 #include "platform/log.h"
 #include "platform/verified_code.h"
 #include "players/actor_fields.h"
+#include "players/cait_sith.h"
 #include "players/game_globals.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
@@ -528,64 +529,70 @@ bool Start(int seat, void* pawn, Subject subject, bool attached, bool splitShown
     return true;
 }
 
-void Bring(int seat, void* member, bool attached, bool splitShown) noexcept
+bool Bring(int seat, void* member, bool attached, bool splitShown) noexcept
 try
 {
     if (member == nullptr || !players::SeatBuilt(seat) || !players::generation::OnGameThread())
     {
-        return;
+        return false;
     }
     if (!g_installed || !catch_up_move::Installed())
     {
         platform::Log(L"party warp: {} not brought back (the move is not installed, see the startup log)",
                       Who(seat, Subject::Member));
-        return;
+        return false;
     }
     const wchar_t*    who        = Who(seat, Subject::Member);
     const void*       leader     = players::actor_fields::Pawn(players::generation::PlayerOneController());
     const void* const controller = players::generation::Active(seat) ? players::generation::ControllerOf(seat) : nullptr;
     const wchar_t*    field      = FieldRefusal(leader, member, Subject::Member, attached, splitShown);
+    // A riding Cait Sith is moved by his Moogle: he goes with it, attached (the move on him alone would not hold).
+    void* const       body       = players::cait_sith::MovedBody(member);
+    const bool        storyHolds = controller == nullptr || players::actor_fields::Controller(member) != controller;
+    const bool        underWay   = ByteAt(member, kCharacterWarping) != 0 || g_pawn == member ||
+                            (body != member && ByteAt(body, kCharacterWarping) != 0);
     const wchar_t*    refused    = field != nullptr ? field
-                                   : controller == nullptr || players::actor_fields::Controller(member) != controller
-                                       ? L"the story holds it (its AI has it)"
-                                   : ByteAt(member, kCharacterWarping) != 0 || g_pawn == member
-                                       ? L"a warp is already under way on it"
-                                       : nullptr;
+                                   : storyHolds     ? L"the story holds it (its AI has it)"
+                                   : underWay       ? L"a warp is already under way on it"
+                                                    : nullptr;
     if (refused != nullptr)
     {
         platform::Log(L"party warp: {} not brought back ({})", who, refused);
-        return;
+        return field == nullptr && !storyHolds;  // only a warp under way: that one brings it back already
     }
     float at[3] = {}, oneAt[3] = {}, yaw = 0.0f;
-    if (leader == nullptr || leader == member || !players::unreal::ActorLocation(member, at) ||
+    if (leader == nullptr || leader == member || !players::unreal::ActorLocation(body, at) ||
         !players::unreal::ActorLocation(leader, oneAt) || !players::unreal::ActorYaw(leader, yaw))
     {
         platform::Log(L"party warp: {} not brought back (player 1's character or its own could not be read)", who);
-        return;
+        return false;
     }
     const auto  spots    = party_warp_rules::Spots(yaw);
     float       point[3] = {};
-    const auto  used     = catch_up_move::FirstFreePoint(member, oneAt, spots, catch_up_move::kFollowerCm, point);
+    const auto  used     = catch_up_move::FirstFreePoint(body, oneAt, spots, catch_up_move::kFollowerCm, point, member);
     const float away     = std::hypot(at[0] - oneAt[0], at[1] - oneAt[1]) / 100.0f;
     if (!used)
     {
         platform::Log(L"party warp: {} not brought back from {:.1f} m away (no free navmesh point beside player 1's "
                       L"character)",
                       who, away);
-        return;
+        return false;
     }
-    if (!catch_up_move::Move(member, point, yaw * 180.0f / std::numbers::pi_v<float>))
+    if (!catch_up_move::Move(body, point, yaw * 180.0f / std::numbers::pi_v<float>))
     {
         platform::LogWarning(L"party warp: the move of {} raised; it may stand where it was", who);
-        return;
+        return false;
     }
     platform::Log(L"party warp: {} was {:.1f} m from player 1's character and is brought {:.1f} m from it, {} (the game's "
-                  L"battle-warp move, its AI {})",
-                  who, away, catch_up_move::kFollowerCm / 100.0f, party_warp_rules::SpotName(*used), AiText(member, Subject::Member));
+                  L"battle-warp move{}, its AI {})",
+                  who, away, catch_up_move::kFollowerCm / 100.0f, party_warp_rules::SpotName(*used),
+                  body != member ? L" on the Moogle he rides" : L"", AiText(member, Subject::Member));
+    return true;
 }
 catch (...)
 {
     platform::LogWarning(L"party warp: an exception; {} not brought back", Who(seat, Subject::Member));
+    return false;
 }
 
 void Tick(const SeatPawns& members, const SeatPawns& chocobos, bool splitShown, float seconds) noexcept

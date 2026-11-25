@@ -127,6 +127,10 @@ std::optional<std::uint8_t> ActorType(void* character) noexcept;
 /// cannot be called or faulted.
 bool SetActorType(void* character, std::uint8_t type) noexcept;
 
+/// `character`'s feet point (its location less its capsule's half height) through its actor interface, the point the
+/// game's warps place. False when it cannot be read.
+bool FeetLocation(void* character, float (&out)[3]) noexcept;
+
 /// The lease fields for `member` and the seat's controller.
 LeaseState ReadLease(const void* member, const void* seatController) noexcept;
 

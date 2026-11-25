@@ -10,15 +10,18 @@
 #include <Unreal/UObjectGlobals.hpp>
 
 #include "facts/hud.h"
+#include "facts/move_state.h"
 #include "facts/vehicles.h"
 #include "hud/field/action_rows.h"
 #include "hud/layout/viewport_placement.h"
 #include "hud/passes/pass_opacity.h"
+#include "input/member_movement.h"
 #include "platform/guarded.h"
 #include "platform/image.h"
 #include "platform/log.h"
 #include "platform/settled_log.h"
 #include "platform/verified_code.h"
+#include "players/actor_fields.h"
 #include "players/generation.h"
 #include "players/seats.h"
 #include "players/weak_object.h"
@@ -58,6 +61,7 @@ struct Row
     int            seatRow     = -1;  // the owning seat's component row naming it now, or -1
     int            seatRide    = -1;  // the handle of the owning seat's driven chocobo naming it now, or -1
     int            seatScooter = -1;  // the handle of the owning seat's ridden scooter naming it now, or -1
+    int            seatCait    = -1;  // the handle of the owning seat's Cait Sith (his Moogle row) naming it now, or -1
     int            seatPickup  = -1;  // the field-prompt slot of the owning seat's pass naming it now, or -1
     int            owner       = 0;   // the seat whose row it is (0 player 1's)
     std::int32_t   priority    = 0;
@@ -71,6 +75,7 @@ struct SeatNames
     std::array<const UObject*, kComponentRows>                                        component{};
     std::array<const UObject*, std::size(facts::kChocoboMoveStateRowHandles)>         ride{};
     std::array<const UObject*, std::size(facts::kScooterMoveStateRowHandles)>         scooter{};
+    std::array<const UObject*, std::size(facts::kCaitSithMoveStateRowHandles)>        caitSith{};
     std::array<const UObject*, std::tuple_size_v<world::field_pickup::Weaks>> pickup{};
 };
 
@@ -164,6 +169,7 @@ std::wstring Describe(const std::vector<Row>& rows)
         const std::wstring owner = row.seatRow >= 0      ? std::format(L"{} row {}", name, row.seatRow)
                                    : row.seatRide >= 0   ? std::format(L"{}'s chocobo row {}", name, row.seatRide)
                                    : row.seatScooter >= 0 ? std::format(L"{}'s Wheelie row {}", name, row.seatScooter)
+                                   : row.seatCait >= 0   ? std::format(L"{}'s Cait Sith row {}", name, row.seatCait)
                                    : row.seatPickup >= 0 ? std::format(L"{}'s field prompt slot {}", name, row.seatPickup)
                                    : row.owner != 0      ? std::format(L"{} (leaving)", name)
                                                          : std::wstring(L"player 1");
@@ -217,7 +223,7 @@ void LogIfChanged(const SeatBytes& bytes)  // each seat's requests
     platform::LogDebug(L"prompt rows: {}{}", Describe(g_rows), requests);
 }
 
-/// The seat's component, ride and pickup rows this frame; `bytes` gets the component's request bytes.
+/// The seat's component, chocobo, Wheelie, Cait Sith and pickup rows this frame; `bytes` gets the component's request bytes.
 void ReadSeatNames(int seat, SeatNames& names, std::array<std::uint8_t, kComponentRows>& bytes)
 {
     names = {};
@@ -250,6 +256,16 @@ void ReadSeatNames(int seat, SeatNames& names, std::array<std::uint8_t, kCompone
     {
         std::uint64_t weak = 0;
         names.scooter[i] = Read(scooter + facts::kScooterMoveStateRowHandles[i], weak) ? Resolve(weak) : nullptr;
+    }
+    // The seat's Cait Sith's own handle (his Moogle row): his state's tick fills it for the seat, his own handle tick
+    // makes the row in the one shared list (research/RE-cait-sith-seat.md).
+    void* const member  = players::generation::Active(seat) ? players::generation::MemberOf(seat) : nullptr;
+    void* const state   = member != nullptr ? players::actor_fields::MoveState(member) : nullptr;
+    const auto  cait    = input::member_movement::IsCaitSithState(state) ? reinterpret_cast<std::uintptr_t>(state) : 0;
+    for (std::size_t i = 0; cait != 0 && i < names.caitSith.size(); ++i)
+    {
+        std::uint64_t weak = 0;
+        names.caitSith[i]  = Read(cait + facts::kCaitSithMoveStateRowHandles[i], weak) ? Resolve(weak) : nullptr;
     }
     // The seat's field prompts (pickups): FieldActionMgr's slot rows in the seat's copy of its slot block, made by the
     // seat's pass of the game's own update (world/field_pickup.h).
@@ -321,9 +337,10 @@ void Refresh() noexcept
                 row.seatRow            = IndexIn(names.component, row.widget);
                 row.seatRide           = IndexIn(names.ride, row.widget);
                 row.seatScooter        = IndexIn(names.scooter, row.widget);
+                row.seatCait           = IndexIn(names.caitSith, row.widget);
                 row.seatPickup         = IndexIn(names.pickup, row.widget);
                 const auto& kept       = g_seatWidgets[static_cast<std::size_t>(seat)];
-                if (row.seatRow >= 0 || row.seatRide >= 0 || row.seatScooter >= 0 || row.seatPickup >= 0 ||
+                if (row.seatRow >= 0 || row.seatRide >= 0 || row.seatScooter >= 0 || row.seatCait >= 0 || row.seatPickup >= 0 ||
                     std::find(kept.begin(), kept.end(), row.widget) != kept.end())
                 {
                     row.owner = seat;

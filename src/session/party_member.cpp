@@ -42,6 +42,7 @@ using TypeTestFn        = std::uint8_t (*)(std::uint8_t playerType);    // al on
 using SwitchAiFn        = void (*)(void* character, std::uint8_t toPlayer, void* controller);
 using ActorTypeFn       = std::uint8_t (*)(void* actorInterface);
 using SetActorTypeFn    = void (*)(void* actorInterface, std::uint8_t type);
+using FeetLocationFn    = float* (*)(void* actorInterface, float* out);  // four floats
 
 struct Functions
 {
@@ -759,6 +760,23 @@ bool SetActorType(void* character, std::uint8_t type) noexcept
     void*                actorInterface = nullptr;
     const SetActorTypeFn setter = ActorInterfaceFunction<SetActorTypeFn>(character, facts::kActorTypeSetSlot, actorInterface);
     return setter != nullptr && platform::CallGuarded(setter, actorInterface, type);
+}
+
+bool FeetLocation(void* character, float (&out)[3]) noexcept
+{
+    if (character == nullptr)
+    {
+        return false;
+    }
+    void*                actorInterface = nullptr;
+    const FeetLocationFn feet = ActorInterfaceFunction<FeetLocationFn>(character, facts::kActorFeetSlot, actorInterface);
+    alignas(16) float    point[4] = {};
+    float*               result   = nullptr;
+    if (feet == nullptr || !platform::CallGuarded(feet, result, actorInterface, static_cast<float*>(point)) || result == nullptr)
+    {
+        return false;
+    }
+    return platform::CopyGuarded(out, result, sizeof(out));
 }
 
 LeaseState ReadLease(const void* member, const void* seatController) noexcept

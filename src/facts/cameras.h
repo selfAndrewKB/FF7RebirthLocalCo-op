@@ -37,6 +37,7 @@ inline constexpr std::uint32_t kCameraManagerFieldOperator     = 0x2CB0;  // ope
 inline constexpr std::uint32_t kCameraManagerCurrentOperator   = 0x2CD0;  // u8 index into the operators
 inline constexpr std::uint32_t kCameraManagerCollisionComponent = 0x2D48;  // outer: the collision actor
 inline constexpr std::uint32_t kCameraManagerEndCameraActor    = 0x2DE8;
+inline constexpr std::uint32_t kCameraManagerViewRotation      = 0x1DCC;  // CameraCachePrivate.POV.Rotation (FRotator)
 // Any operator: its module table (TSharedPtr slots, 16 bytes each, the module pointer first)
 inline constexpr std::uint32_t kOperatorModules = 0x6E0;
 // Field camera operator

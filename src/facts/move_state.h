@@ -36,6 +36,13 @@ inline constexpr std::uint32_t kMoveStateCooldown  = 0x94;  // float; the gate r
 // the request byte at +0x48; written by the state's tick, turned into a HUD row by the character's
 // own tick (RE-p2-field-action-row.md).
 inline constexpr std::uint32_t kMoveStateFieldActionHandles[] = {0xA0, 0xF0, 0x140};
+// Cait Sith's state adds one more handle (the same shape, +0 the row's weak widget): his Moogle row (D-pad up: summon or
+// put away), flushed into the one shared prompt list by his own handle tick (RE-cait-sith-seat.md).
+inline constexpr std::uint32_t kCaitSithMoveStateRowHandles[] = {0x248};
+// The sprint as the state's input tick latches it (u8 each): held, and the start-or-stop edge the tick hands the
+// animation on (RE-cait-sith-seat.md).
+inline constexpr std::uint32_t kMoveStateSprintHeld = 0x2C;
+inline constexpr std::uint32_t kMoveStateSprintEdge = 0x2F;
 inline constexpr std::uint8_t  kMoveBlockingTagA   = 17;
 inline constexpr std::uint8_t  kMoveBlockingTagB   = 22;
 

@@ -90,6 +90,7 @@ add_library(LocalSplitScreen SHARED
     src/platform/verified_code.cpp
     src/platform/vtable_entry.cpp
 
+    src/players/cait_sith.cpp
     src/players/describe.cpp
     src/camera/field_camera.cpp
     src/session/field_exit.cpp
@@ -107,6 +108,7 @@ add_library(LocalSplitScreen SHARED
     src/menu/title_row.cpp
     src/menu/coop_slider.cpp
     src/camera/camera_repair.cpp
+    src/input/cait_sith_watch.cpp
     src/input/climb_context.cpp
     src/camera/near_fade.cpp
     src/feedback/traversal_rumble.cpp
