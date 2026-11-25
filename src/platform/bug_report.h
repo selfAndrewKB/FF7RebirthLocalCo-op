@@ -2,7 +2,7 @@
 
 // "Save bug report": one zip a player attaches to a bug report,
 // Mods/LocalSplitScreen/reports/report-YYYY.MM.DD-HH-MM-SS.zip (UTC), made on a thread of its own. It holds:
-// - the newest three of the mod's own log files (platform/log_file.h), the current session's among them;
+// - the newest five of the mod's own log files (platform/log_file.h), the current session's among them;
 // - the mod's settings file, UE4SS's settings file and its mod list;
 // - the newest UE4SS crash dump (ue4ss/crash_*.dmp) and the newest of the game's own crash reports (a folder in
 //   Documents/My Games/<the game>/Saved/Crashes), each only if it was written after the oldest log in the zip began,

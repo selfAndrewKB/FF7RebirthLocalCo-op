@@ -39,7 +39,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::size_t kLogs = 3;  // the newest log files a report holds
+constexpr std::size_t kLogs = 5;  // the newest log files a report holds
 // The files that are text, by extension (lower case): their paths and names are replaced; any other goes in as it is.
 constexpr std::array<std::wstring_view, 5> kTextExtensions{L".log", L".txt", L".xml", L".ini", L".runtime-xml"};
 
