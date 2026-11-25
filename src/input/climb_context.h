@@ -35,6 +35,11 @@
 // not a climb. Its Tick tree records nothing into another player's controller; its Finish does, and is suspended as
 // the climbs' is. Logged: Debug at each dodge's start and end with the character's facing, so a turned dodge shows.
 //
+// Cait Sith's sprint on foot is a roll (research/RE-cait-sith-roll.md): its own action, started inside the member's
+// tick, whose Tick on the worker steers him toward the merged stick turned by the primary camera and turns him itself
+// (outside a context: a seat's roll follows player 1's camera, and any pad steers player 1's). It runs in the player's
+// full context as the dodge does. Logged as the dodge.
+//
 // The landing after a high drop (research/RE-landing-roll.md) is the edge-stop action's phase 6: at its enter (the game
 // thread, inside the action's Begin) the game plays the roll when the action's input direction is longer than half,
 // and the roll turns toward that direction on each update (the worker, inside the action's Tick). That direction is
@@ -58,7 +63,8 @@ class GameImage;
 
 namespace lss::input::climb_context {
 
-/// Replaces the three climbs', the edge-stop action's and the field dodge's Tick and Finish slots, the landing's phase
+/// Replaces the three climbs', the edge-stop action's, the field dodge's and Cait Sith's roll's Tick and Finish slots
+/// (and the hooks'), the landing's phase
 /// handler, the hold-select call and the three getters (each checked; a failed check leaves that part to the game,
 /// logged).
 void Install(const platform::GameImage& image) noexcept;

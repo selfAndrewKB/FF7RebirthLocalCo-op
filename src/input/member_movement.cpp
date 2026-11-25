@@ -248,7 +248,7 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
     // The breakable boxes' leader-near byte answered for the member before its throw selection runs in the tick, for
     // player 1 again after (world/shooting_targets).
     world::shooting_targets::RefreshFor(member);
-    cait_sith_watch::BeforeTick(seat);  // a riding Cait Sith's Moogle holder as the frame left it (Debug)
+    cait_sith_watch::BeforeTick(seat, state);  // Cait Sith's moved body's holder as the frame left it (Debug)
     const bool ticked = GuardedTick(state, deltaTime);
     world::shooting_targets::RefreshForPlayerOne();
     if (!ticked)
@@ -258,7 +258,7 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
         return;
     }
     ClearFieldActionRows(seat, state);
-    cait_sith_watch::AfterTick(seat, state, deltaTime);  // what the tick handed his Moogle, and how it moved (Debug)
+    cait_sith_watch::AfterTick(seat, state, deltaTime);  // what the tick handed Cait Sith's moved body, and how it moved (Debug)
     rides::wheelie_ride::AfterMemberTick(controller, member);  // a Wheelie walk-in the tick answered yes to: boarded here
 }
 

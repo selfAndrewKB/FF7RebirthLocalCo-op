@@ -49,6 +49,8 @@ constexpr std::uint8_t kBarsFinishBytes[]    = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x
 constexpr std::uint8_t kSpiderFinishBytes[]  = {0xB8, 0x28, 0x00, 0x00, 0x00};
 constexpr std::uint8_t kEdgeStopTickBytes[]  = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00};
 constexpr std::uint8_t kDodgeTickBytes[]     = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48};
+constexpr std::uint8_t kRollTickBytes[]      = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+                                                0x24, 0x10, 0x48, 0x89, 0x7C, 0x24, 0x18, 0x55};
 constexpr std::uint8_t kCameraGetterBytes[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
                                                 0x24, 0x10, 0x57, 0xB8, 0x80, 0x00, 0x00, 0x00};
 constexpr std::uint8_t kKeyValueBytes[]      = {0xB8, 0x38, 0x00, 0x00, 0x00};
@@ -146,6 +148,14 @@ constexpr MoveClass kMoves[] = {
      {L"FieldDodgeMove's Tick slot (+0x10)", 0x145B36218, {L"FieldDodgeMove_Tick_Vt10", 0x14105FFC4, kDodgeTickBytes}},
      {L"FieldDodgeMove's Finish slot (+0xA8)", 0x145B362B0,
       {L"FieldDodgeMove_Finish_VtA8", 0x14192AA5C, kClimbFinishBytes}},
+     false, Kind::Steered},
+    // Cait Sith's sprint on foot, a roll (research/RE-cait-sith-roll.md): its own action, which each tick steers him
+    // toward the player's stick in the player's camera and turns him itself. Its Tick slot is its class's own.
+    {L"Cait Sith's roll",
+     {L"CatsithRollingMove's Tick slot (+0x10)", 0x1465206F0,
+      {L"CatsithRollingMove_Tick_Vt10", 0x142FC2290, kRollTickBytes}},
+     {L"CatsithRollingMove's Finish slot (+0xA8)", 0x146520788,
+      {L"EndBehaviorAction_Finish_CallsEndVt120", 0x1415BAF4C, kClimbFinishBytes}},
      false, Kind::Steered},
     // The grappling gun's flight and the hook rope's swing (research/RE-hooks-for-seats.md): their phases read the
     // player test, the merged stick and the primary camera manager on the worker, as the climbs do; the gun's flight
@@ -266,7 +276,7 @@ struct Counts
     std::atomic<unsigned> finishOff[kPlayers]{};    // finishes run without the seat's identity
     std::atomic<unsigned> staleCopies{0};           // a context found no fresh copy (the merged value read instead)
     std::atomic<unsigned> edgeTicks[kPlayers]{};    // edge-stop action ticks
-    std::atomic<unsigned> steeredTicks[kPlayers]{}; // steered action ticks (the field dodge)
+    std::atomic<unsigned> steeredTicks[kPlayers]{}; // steered action ticks (the field dodge, Cait Sith's roll)
 };
 Counts g_counts;
 
@@ -816,7 +826,7 @@ void LogChanges() noexcept
                                   name, asks[s], name, cams[s], seat + 1, keys[s], presses[s], name, holds[s],
                                   finishes[s]);
         }
-        platform::LogDebug(L"climb context ({} s): {}player 1's {}; edge-stop ticks {}player 1 {}; field dodge ticks {}player "
+        platform::LogDebug(L"climb context ({} s): {}player 1's {}; edge-stop ticks {}player 1 {}; steered action ticks {}player "
                            L"1 {}; {}keys from pad 1 in player 1's {}; no fresh copy {}",
                            kSummaryEvery.count(), climbs, ticks[0], edgeTicks, edges[0], steeredTicks, steered[0], inside,
                            keys[0], old);
