@@ -32,12 +32,13 @@
 //
 // A player asks too: L3 clicked twice within 0.4 s on player 2's or 3's own pad (the engine key's own element in the
 // game's action tables, read through that seat's view, input/pad_buttons TakeLeftThumbPress; the rule in
-// world/party_warp_rules.h) asks the same follow warp for the chocobo that player rides, else their member,
-// as a strand's "warp" does; behind another seat's warp it waits and is asked again once that warp is over. Not when
-// the character already stands beside player 1's (within 10 m on the same level, wider than where the warp itself lands
-// a follower: a stray double click moves nothing);
-// every other refusal is party_warp's (the split not on screen, a ride, a battle, no follow state, the party busy),
-// logged. Player 1's double click (or the period key when the keyboard plays player 1) asks only in a fight: their
+// world/party_warp_rules.h) asks the same follow warp for the chocobo that player rides, as a strand's "warp" does
+// (behind another seat's warp it waits and is asked again once that warp is over); for their member on foot it asks
+// party_warp's Bring, which places the member 1.5 m from player 1's character with no AI state needed. Not when the
+// character already stands beside player 1's on the same level (a member within 3 m; a ridden chocobo within 10 m,
+// wider than where the follow warp lands it): a stray double click moves nothing. Every other refusal is party_warp's
+// (the split not on screen, a scene, a ride, a battle, a field action; for the chocobo also no follow state, the party
+// busy), logged. Player 1's double click (or the period key when the keyboard plays player 1) asks only in a fight: their
 // character to the player 2 or 3 who started it (battle/arena_warp); outside one theirs is the character the others are
 // brought to. The asks need only the warp, not the three redirects. Logged at Info: each ask and its answer.
 

@@ -13,11 +13,16 @@
 #include "players/generation.h"
 #include "players/object_fields.h"
 #include "players/seats.h"
+#include "players/unreal_access.h"
 #include "views/whole_screen.h"
+#include "world/catch_up_move.h"
+#include "world/party_warp_rules.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <numbers>
 #include <optional>
 #include <string>
 
@@ -262,6 +267,24 @@ bool FieldHeld() noexcept
     return !signals.readable || signals.exclusion != 0;
 }
 
+/// The gates both warps share, in order: the follow update's own (RE-warp-gates.md), the battle, then the subject's own
+/// field action and ride. G1 asks player 1's pawn (no answer from a mount or vehicle) and the member on foot; a
+/// chocobo's warp carries its seated rider, and the game warps a rider's ride body, never the rider
+/// (research/RE-p2-party-warp.md), so a member on a ride is refused. Null when every one holds.
+const wchar_t* FieldRefusal(const void* leader, const void* pawn, Subject subject, bool attached, bool splitShown) noexcept
+{
+    bool battle = true;
+    return !splitShown                                         ? L"the split is not on screen"
+           : !FieldUp()                                        ? L"the field is not up"
+           : FieldHeld()                                       ? L"a scene, a talk or an event holds the field"
+           : !Test(g_inBattle, battle)                         ? L"the battle test FAULTED"
+           : battle                                            ? L"in battle"
+           : FieldActionBusy(leader)                           ? L"player 1's character is in a field action"
+           : subject == Subject::Member && FieldActionBusy(pawn) ? L"it is in a field action"
+           : subject == Subject::Member && attached            ? L"she is attached to something (riding?)"
+                                                               : nullptr;
+}
+
 void Stop() noexcept
 {
     g_state   = nullptr;
@@ -327,7 +350,7 @@ bool Install(const platform::GameImage& image) noexcept
     const auto inBattle  = platform::FindFunction(image, facts::kIsInBattle);
     if (g_variants[0].vtable == 0 || !partyIdle || !inBattle)
     {
-        platform::Log(L"party warp: UNAVAILABLE (a check failed); a stranded {} is not brought back",
+        platform::Log(L"party warp: UNAVAILABLE (a check failed); a stranded {} is not brought back, nor on their own ask",
                       players::kSeatsBuilt == 1 ? L"player 2" : L"player 2 or 3");
         return false;
     }
@@ -356,7 +379,7 @@ bool Install(const platform::GameImage& image) noexcept
     g_image = image;
     g_installed = true;
     platform::Log(L"party warp: a stranded {} is brought back by the game's follow warp (on foot; riding: {} of 3 "
-                  L"chocobo follow variants checked)",
+                  L"chocobo follow variants checked); their own ask brings a member on foot with the game's battle-warp move",
                   players::kSeatsBuilt == 1 ? L"player 2" : L"player 2 or 3", chocoboVariants);
     if (g_fieldStateCheck == 0 || g_gameRoot == 0 || !views::WholeScreenInstalled())
     {
@@ -457,29 +480,20 @@ bool Start(int seat, void* pawn, Subject subject, bool attached, bool splitShown
     const void*    ai      = nullptr;
     const Variant* variant = nullptr;
     void*          state   = FollowOf(pawn, subject, &variant, &ai);
-    bool           idle = false, battle = true;
+    bool           idle = false;
     // A forced request skips the state's own can-teleport checks, so the game's other conditions for a party
-    // warp are checked here. Riding: the game warps a rider's ride body, not the rider (research/RE-p2-party-warp.md), so a
-    // member on a ride is refused and her chocobo is warped instead.
-    // The follow update's own gates first (RE-warp-gates.md), then the forced request's. G1 asks player 1's pawn (no
-    // answer from a mount or vehicle) and the member on foot; a chocobo's warp carries its seated rider.
+    // warp are checked here: the shared gates first, then the forced request's.
     const void*    leader  = players::actor_fields::Pawn(players::generation::PlayerOneController());
-    const wchar_t* refused = !splitShown                                      ? L"the split is not on screen"
-                             : !FieldUp()                                     ? L"the field is not up"
-                             : FieldHeld()                                    ? L"a scene, a talk or an event holds the field"
-                             : FieldActionBusy(leader)                          ? L"player 1's character is in a field action"
-                             : subject == Subject::Member && FieldActionBusy(pawn) ? L"it is in a field action"
-                             : subject == Subject::Member && attached         ? L"she is attached to something (riding?)"
-                             : state == nullptr                               ? L"its AI is not in a checked follow state"
-                             : ByteAt(state, kFollowStateForced) != 0         ? L"a forced warp is already pending"
+    const wchar_t* field   = FieldRefusal(leader, pawn, subject, attached, splitShown);
+    const wchar_t* refused = field != nullptr                         ? field
+                             : state == nullptr                       ? L"its AI is not in a checked follow state"
+                             : ByteAt(state, kFollowStateForced) != 0 ? L"a forced warp is already pending"
                              : variant->fact->skipGate && ByteAt(ai, kAiSkipsUpdate) != 0
                                  ? L"its AI skips the teleport update"
-                             : ByteAt(pawn, kCharacterWarping) != 0           ? L"a warp is already queued on it"
-                             : !Test(g_inBattle, battle)                      ? L"the battle test FAULTED"
-                             : battle                                         ? L"in battle"
-                             : !Test(g_partyIdle, idle)                       ? L"the party test FAULTED"
-                             : !idle                                          ? L"the party manager is busy"
-                                                                              : nullptr;
+                             : ByteAt(pawn, kCharacterWarping) != 0   ? L"a warp is already queued on it"
+                             : !Test(g_partyIdle, idle)               ? L"the party test FAULTED"
+                             : !idle                                  ? L"the party manager is busy"
+                                                                      : nullptr;
     if (refused != nullptr)
     {
         platform::Log(L"party warp: {} not started ({}); its {}", Who(seat, subject), refused, AiText(pawn, subject));
@@ -512,6 +526,66 @@ bool Start(int seat, void* pawn, Subject subject, bool attached, bool splitShown
                   L"skip flag {}",
                   Who(seat, subject), variant->fact->name, ByteAt(state, kFollowStateForced), ByteAt(ai, kAiSkipsUpdate));
     return true;
+}
+
+void Bring(int seat, void* member, bool attached, bool splitShown) noexcept
+try
+{
+    if (member == nullptr || !players::SeatBuilt(seat) || !players::generation::OnGameThread())
+    {
+        return;
+    }
+    if (!g_installed || !catch_up_move::Installed())
+    {
+        platform::Log(L"party warp: {} not brought back (the move is not installed, see the startup log)",
+                      Who(seat, Subject::Member));
+        return;
+    }
+    const wchar_t*    who        = Who(seat, Subject::Member);
+    const void*       leader     = players::actor_fields::Pawn(players::generation::PlayerOneController());
+    const void* const controller = players::generation::Active(seat) ? players::generation::ControllerOf(seat) : nullptr;
+    const wchar_t*    field      = FieldRefusal(leader, member, Subject::Member, attached, splitShown);
+    const wchar_t*    refused    = field != nullptr ? field
+                                   : controller == nullptr || players::actor_fields::Controller(member) != controller
+                                       ? L"the story holds it (its AI has it)"
+                                   : ByteAt(member, kCharacterWarping) != 0 || g_pawn == member
+                                       ? L"a warp is already under way on it"
+                                       : nullptr;
+    if (refused != nullptr)
+    {
+        platform::Log(L"party warp: {} not brought back ({})", who, refused);
+        return;
+    }
+    float at[3] = {}, oneAt[3] = {}, yaw = 0.0f;
+    if (leader == nullptr || leader == member || !players::unreal::ActorLocation(member, at) ||
+        !players::unreal::ActorLocation(leader, oneAt) || !players::unreal::ActorYaw(leader, yaw))
+    {
+        platform::Log(L"party warp: {} not brought back (player 1's character or its own could not be read)", who);
+        return;
+    }
+    const auto  spots    = party_warp_rules::Spots(yaw);
+    float       point[3] = {};
+    const auto  used     = catch_up_move::FirstFreePoint(member, oneAt, spots, catch_up_move::kFollowerCm, point);
+    const float away     = std::hypot(at[0] - oneAt[0], at[1] - oneAt[1]) / 100.0f;
+    if (!used)
+    {
+        platform::Log(L"party warp: {} not brought back from {:.1f} m away (no free navmesh point beside player 1's "
+                      L"character)",
+                      who, away);
+        return;
+    }
+    if (!catch_up_move::Move(member, point, yaw * 180.0f / std::numbers::pi_v<float>))
+    {
+        platform::LogWarning(L"party warp: the move of {} raised; it may stand where it was", who);
+        return;
+    }
+    platform::Log(L"party warp: {} was {:.1f} m from player 1's character and is brought {:.1f} m from it, {} (the game's "
+                  L"battle-warp move, its AI {})",
+                  who, away, catch_up_move::kFollowerCm / 100.0f, party_warp_rules::SpotName(*used), AiText(member, Subject::Member));
+}
+catch (...)
+{
+    platform::LogWarning(L"party warp: an exception; {} not brought back", Who(seat, Subject::Member));
 }
 
 void Tick(const SeatPawns& members, const SeatPawns& chocobos, bool splitShown, float seconds) noexcept

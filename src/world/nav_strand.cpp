@@ -552,6 +552,12 @@ void Aim(Subject& subject, const void* counted, const void* watched, const wchar
     }
 }
 
+/// The subject's root component is attached to something (a ride).
+bool Attached(const Subject& subject) noexcept
+{
+    return ReadPointer(players::unreal::RootOf(subject.pawn), kSceneComponentAttachParent) != nullptr;
+}
+
 /// Asks the game's follow warp to bring the subject back (party_warp logs its own outcome). While another seat's warp
 /// is being driven the request waits (logged) and is made once that warp is over, if the strand still holds; with one
 /// seat it never waits. False when the warp refused it (logged by party_warp).
@@ -573,14 +579,14 @@ bool RequestWarp(Subject& subject, bool splitShown) noexcept
         return true;
     }
     subject.warpWaiting = false;
-    return party_warp::Start(subject.seat, const_cast<void*>(subject.pawn), subject.kind,
-                             ReadPointer(players::unreal::RootOf(subject.pawn), kSceneComponentAttachParent) != nullptr, splitShown);
+    return party_warp::Start(subject.seat, const_cast<void*>(subject.pawn), subject.kind, Attached(subject), splitShown);
 }
 
 /// The seat's player asked to be brought back (`how`: L3 twice, the period key, the console): the follow warp of the
-/// chocobo they ride, else of their member, unless it already stands beside player 1's character (player 1's pawn:
-/// their character, or the mount they ride, at the same spot). While another seat's warp is being driven the ask waits
-/// and is asked again, "beside" included, once that warp is over. party_warp logs the rest of the answer.
+/// chocobo they ride, else party_warp's Bring for their member, unless it already stands beside player 1's character
+/// (player 1's pawn: their character, or the mount they ride, at the same spot). While another seat's follow warp is
+/// being driven a chocobo's ask waits and is asked again, "beside" included, once that warp is over. party_warp logs
+/// the rest of the answer.
 void Ask(int seat, const wchar_t* how, bool splitShown) noexcept
 {
     g_askWaiting[seat] = nullptr;
@@ -597,12 +603,20 @@ void Ask(int seat, const wchar_t* how, bool splitShown) noexcept
     }
     float       one[3]{}, at[3]{};
     const void* leader = players::actor_fields::Pawn(players::generation::PlayerOneController());
+    const bool  onFoot = subject.kind == party_warp::Subject::Member;
     if (players::unreal::ActorLocation(leader, one) && players::unreal::ActorLocation(subject.pawn, at) &&
-        party_warp_rules::Beside(std::hypot(at[0] - one[0], at[1] - one[1]), at[2] - one[2]))
+        party_warp_rules::Beside(std::hypot(at[0] - one[0], at[1] - one[1]), at[2] - one[2],
+                                 onFoot ? party_warp_rules::kNearCm : party_warp_rules::kChocoboNearCm))
     {
         platform::Log(L"party warp: {} asked to be brought back ({}); not done: it already stands beside player 1's "
                       L"character; {}",
                       subject.who, how, Places(seat));
+        return;
+    }
+    if (onFoot)
+    {
+        platform::Log(L"party warp: {} asked to be brought back ({}); {}", subject.who, how, Places(seat));
+        party_warp::Bring(seat, const_cast<void*>(subject.pawn), Attached(subject), splitShown);
         return;
     }
     const int busy = party_warp::BusySeat();
@@ -869,9 +883,8 @@ void RegisterCommands()
                        .shape = control::Shape::Integer,
                        .min   = 2,
                        .max   = players::kSeatsBuilt + 1,
-                       .help  = L"asks the game's follow warp to bring player 2's or 3's character back beside player "
-                                L"1's, as L3 clicked twice on that player's pad does (made at the next tick; the answer "
-                                L"in the log)",
+                       .help  = L"brings player 2's or 3's character back beside player 1's, as L3 clicked twice on that "
+                                L"player's pad does (made at the next tick; the answer in the log)",
                        .set   = [](const Value& value) {
                            const int seat = static_cast<int>(std::get<std::int64_t>(value)) - 1;
                            if (!players::generation::Active(seat))

@@ -139,4 +139,21 @@ bool SpotTaken(const float at[3], const void* except) noexcept
     return false;
 }
 
+std::optional<std::size_t> FirstFreePoint(void* querier, const float origin[3], std::span<const float> yawsRadians,
+                                          const float distanceCm, float out[3]) noexcept
+{
+    for (std::size_t i = 0; i < yawsRadians.size(); ++i)
+    {
+        float point[3] = {};
+        if (PointAround(querier, origin, yawsRadians[i], distanceCm, point) && !SpotTaken(point, querier))
+        {
+            out[0] = point[0];
+            out[1] = point[1];
+            out[2] = point[2];
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace lss::world::catch_up_move

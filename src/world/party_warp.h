@@ -19,6 +19,15 @@
 // at a time and owned by the seat that started it: another seat's Start is refused (logged) while it runs; nav_strand
 // holds that seat's request until the warp is over. Whether the game takes two forced follow warps at once is an
 // open question.
+//
+// A player's own ask for their member on foot does not use the follow warp (Bring): that warp needs the retained AI in
+// its follow state, which a level's walk or another AI state replaces, and it lands the member on the follow target,
+// which can be far from player 1. Bring moves the member with the game's own levers instead (world/catch_up_move.h,
+// research/RE-member-story-boxes.md): a navmesh point 1.5 m from player 1's character (behind it, else to either side,
+// else in front, never on another player's character) and the game's battle-warp move there, facing as player 1's
+// character does. The member stays its player's; no AI state is touched. The move is one call, so it waits for no other
+// seat's warp. Like the follow warp's, its jump is swept by the member's trigger tracker; a held member's box enters are
+// held (world/story_boxes.h).
 
 #include "players/seats.h"
 
@@ -53,6 +62,14 @@ bool Install(const platform::GameImage& image) noexcept;
 /// member in a field action (a ladder, a climb, a crawl, the grappling hook). `attached`: the member's root component is attached to something (a ride;
 /// refused for Member only). `splitShown`: the split is on screen (no menu, map or cutscene owns it). Game thread.
 bool Start(int seat, void* pawn, Subject subject, bool attached, bool splitShown) noexcept;
+
+/// Brings `seat`'s member, on foot and driven by its player, beside player 1's character (see above), if every guard
+/// holds; logs the answer either way. The guards: the field's own (the split on screen, the field up, no scene, talk or
+/// event holding it, not in battle), neither character in a field action, the member its player's (no level's hand to
+/// its AI), not attached to anything, no warp already queued or driven on it. Not the party manager's idle test: that is
+/// the guard of the game's forced follow warps, which this move is not. Installed with the follow warp (its gates' checks
+/// are that install's). `attached`: as for Start. Game thread, outside every seat's scope.
+void Bring(int seat, void* member, bool attached, bool splitShown) noexcept;
 
 /// Each engine tick: drives a started warp until the game clears it. By seat, `members`: each seat's member (null
 /// when none); `chocobos`: the chocobo each seat's player rides seated (null when not riding). Game thread.
