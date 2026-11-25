@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 
 namespace lss::world::lift_riders {
 
@@ -31,9 +32,9 @@ using LeaderFn = void* (*)();
 
 // Set at install, then only read.
 platform::CallRedirect g_call;
-AddFn                  g_add    = nullptr;
-LeaderFn               g_leader = nullptr;
-const void*            g_unset  = nullptr;
+AddFn                  g_add      = nullptr;
+LeaderFn               g_leader   = nullptr;
+const void*            g_identity = nullptr;  // the game's FTransform::Identity, the value each rider is added with
 
 /// After the game's fill: each playing seat's member on player 1's floor, added by its first tag.
 void AddSeatMembers(void* set) noexcept
@@ -71,7 +72,7 @@ void AddSeatMembers(void* set) noexcept
                           players::NameOf(member), why, base, floor);
             continue;
         }
-        const void* const keyAndValue[2] = {&tag, g_unset};
+        const void* const keyAndValue[2] = {&tag, g_identity};
         std::uint32_t     id             = 0;
         void*             answer         = nullptr;
         if (!platform::CallGuarded(g_add, answer, set, &id, static_cast<const void* const*>(keyAndValue)))
@@ -99,22 +100,23 @@ void* RiderNames(void* set, bool includeLeader) noexcept
 
 bool Install(const platform::GameImage& image) noexcept
 {
-    const auto names  = platform::FindFunction(image, facts::kLiftRiderNames);
-    const auto add    = platform::FindFunction(image, facts::kNameMapAdd);
-    const auto leader = platform::FindFunction(image, facts::kResolvePartyLeader);
-    const auto unset  = image.Rebase(facts::kUnsetValue, facts::kUnsetValueSize);
-    const auto* bytes = unset ? reinterpret_cast<const std::uint8_t*>(*unset) : nullptr;
-    const bool  unsetHolds =
-        bytes != nullptr && std::all_of(bytes, bytes + facts::kUnsetValueSize, [](std::uint8_t b) { return b == 0xFF; });
-    if (!names || !add || !leader || !unsetHolds)
+    const auto  names    = platform::FindFunction(image, facts::kLiftRiderNames);
+    const auto  add      = platform::FindFunction(image, facts::kNameMapAdd);
+    const auto  leader   = platform::FindFunction(image, facts::kResolvePartyLeader);
+    const auto  identity = image.Rebase(facts::kIdentityTransform, sizeof(facts::kIdentityTransformValue));
+    const auto* value    = identity ? reinterpret_cast<const float*>(*identity) : nullptr;
+    const bool  holds    = value != nullptr && std::equal(std::begin(facts::kIdentityTransformValue),
+                                                          std::end(facts::kIdentityTransformValue), value);
+    if (!names || !add || !leader || !holds)
     {
-        platform::Log(L"lift ride: an engine check failed; players 2 and 3 ride lifts on the floor only (going up they may "
-                      L"fall through)");
+        platform::Log(L"lift ride: an engine check failed (rider list {}, map add {}, leader {}, identity transform {}); "
+                      L"players 2 and 3 ride lifts on the floor only (going up they may fall through)",
+                      names ? L"ok" : L"FAILED", add ? L"ok" : L"FAILED", leader ? L"ok" : L"FAILED", holds ? L"ok" : L"FAILED");
         return false;
     }
-    g_add    = reinterpret_cast<AddFn>(*add);
-    g_leader = reinterpret_cast<LeaderFn>(*leader);
-    g_unset  = bytes;
+    g_add      = reinterpret_cast<AddFn>(*add);
+    g_leader   = reinterpret_cast<LeaderFn>(*leader);
+    g_identity = value;
     if (!g_call.Install(image, facts::kLiftAttachRiderNamesCall, *names, reinterpret_cast<std::uintptr_t>(&RiderNames)))
     {
         platform::Log(L"lift ride: the ride's call of its rider list is not as the research read it; players 2 and 3 ride lifts "
