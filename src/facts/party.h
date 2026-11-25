@@ -116,22 +116,6 @@ inline constexpr std::uint32_t kCharacterActorInterface = 0x4B8;
 inline constexpr std::uint32_t kActorTypeGetSlot        = 0x1B0;  // u8 (interface)
 inline constexpr std::uint32_t kActorTypeSetSlot        = 0x1B8;  // void (interface, u8 type)
 inline constexpr std::uint32_t kActorFeetSlot           = 0x130;  // float* (interface, float out[4]): the feet point
-
-// Cait Sith (EndPlayerCaitSithCharacter, RE-cait-sith-seat.md): his Moogle is a separate character in his weapon slot 2,
-// out while +0x18A8 is set and ridden while +0x18A9 is. CaitSith_GetMoogleIfOut(character) -> the Moogle when the
-// character is Cait Sith with it out, else null (the game's own class test and flag read).
-inline constexpr std::uint8_t kCaitSithMoogleIfOutBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
-                                                             0x84, 0x7E, 0xA0, 0x01, 0x48, 0x2B, 0xE0, 0x48,
-                                                             0x8B, 0xD9, 0x48, 0x85, 0xC9, 0x74, 0x0D, 0xE8};
-inline constexpr FunctionFact  kCaitSithMoogleIfOut{L"CaitSith_GetMoogleIfOut", 0x140763CF0, kCaitSithMoogleIfOutBytes};
-inline constexpr std::uint32_t kCaitSithMounted = 0x18A9;  // u8
-/// The Moogle's battle-control component (FEndCharacterControllerComponentBattleFatMoogle): its owner, Cait Sith (a
-/// FWeakObjectPtr). The game answers its questions about the Moogle (the leader test, a player's hit) from it.
-inline constexpr std::uint32_t kFatMoogleComponentOwner = 0x3E8;
-/// The move a move state hands a character's control holder each tick (Cait Sith's hands his Moogle's while he rides):
-/// the direction and the direction times the speed (FVector each).
-inline constexpr std::uint32_t kCharCtrlHolderMoveDirection = 0x24;
-inline constexpr std::uint32_t kCharCtrlHolderMoveScaled    = 0x18;
 inline constexpr std::uint8_t  kActorTypePlayer         = 0;
 inline constexpr std::uint8_t  kActorTypeParty          = 1;
 // The character's control holder (IsUCPC_Core: mov rcx,[rcx+638h]): its vt+0x40 gives the input component, its
@@ -148,6 +132,10 @@ inline constexpr std::uint32_t kCharActionCtrlHolder    = 0x8;
 /// ability, guard, dodge or hit reaction is another (RE-p1-warp-to-fight.md).
 inline constexpr std::uint32_t kCharCtrlHolderState = 0x68;
 inline constexpr std::uint8_t  kControlStateIdle    = 1;
+/// The move a move state hands a character's control holder each tick (Cait Sith's hands his Moogle's while he rides):
+/// the direction and the direction times the speed (FVector each).
+inline constexpr std::uint32_t kCharCtrlHolderMoveDirection = 0x24;
+inline constexpr std::uint32_t kCharCtrlHolderMoveScaled    = 0x18;
 inline constexpr std::uint8_t  kCharActionCtrlBeginFieldAttackBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
                                                                          0x24, 0x10, 0x57, 0xB8, 0x70, 0x00, 0x00, 0x00};
 inline constexpr FunctionFact kCharActionCtrlBeginFieldAttack{L"CharActionCtrl_Vt70_BeginFieldAttack_SetsThrow21", 0x14150F718,
@@ -250,6 +238,66 @@ inline constexpr std::uintptr_t kTriggerTagName          = 0x14901BFB8;
 inline constexpr std::uint8_t kTagSetFindIdBytes[] = {
     0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10, 0x8B, 0x41, 0x08, 0x48, 0x8B, 0xFA};
 inline constexpr FunctionFact kTagSetFindId{L"the tag registry lookup", 0x14078CD70, kTagSetFindIdBytes};
+
+// Cait Sith (EndPlayerCaitSithCharacter, RE-cait-sith-seat.md): his Moogle is a separate character in his weapon slot 2,
+// out while +0x18A8 is set and ridden while +0x18A9 is. CaitSith_GetMoogleIfOut(character) -> the Moogle when the
+// character is Cait Sith with it out, else null (the game's own class test and flag read).
+inline constexpr std::uint8_t kCaitSithMoogleIfOutBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
+                                                             0x84, 0x7E, 0xA0, 0x01, 0x48, 0x2B, 0xE0, 0x48,
+                                                             0x8B, 0xD9, 0x48, 0x85, 0xC9, 0x74, 0x0D, 0xE8};
+inline constexpr FunctionFact  kCaitSithMoogleIfOut{L"CaitSith_GetMoogleIfOut", 0x140763CF0, kCaitSithMoogleIfOutBytes};
+inline constexpr std::uint32_t kCaitSithMounted = 0x18A9;  // u8
+/// The Moogle's battle-control component (FEndCharacterControllerComponentBattleFatMoogle): its owner, Cait Sith (a
+/// FWeakObjectPtr). The game answers its questions about the Moogle (the leader test, a player's hit) from it.
+inline constexpr std::uint32_t kFatMoogleComponentOwner = 0x3E8;
+
+// The Moogle's thinking in battle (RE-cait-sith-seat.md, battle): it runs the player-ridden behaviour only while its
+// rider is the player. Party_IsLeader_OptNotAutoPlay(unused, character, notAutoPlay) -> bool compares the character with
+// the party leader's pointer, read by its one call of the leader resolver (the asked character still in rdx there); its
+// callers are the Moogle's behaviour tree and battle mode choice, its blackboard, its vehicle-weapon decorator and EQS
+// test and its dodge checks.
+inline constexpr std::uint8_t   kRiderIsLeaderBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0xB8, 0x20,
+                                                         0x00, 0x00, 0x00, 0xE8, 0x74, 0x14, 0x99, 0x00};
+inline constexpr FunctionFact   kRiderIsLeader{L"Party_IsLeader_OptNotAutoPlay", 0x1417DA6FC, kRiderIsLeaderBytes};
+inline constexpr std::uintptr_t kRiderIsLeaderLeaderCall = 0x1417DA715;
+/// The rider's target and attacks: the AI component's tick that follows its rider's target while the leader test says
+/// yes for the rider (its two inner tests too: the lock-or-rider test and the attack queue), one vtable slot; the AI
+/// controller's set-rider slot (+0x868), which starts the ridden mode on the same test, in three vtables; and the
+/// rider lookup they share, AIController_GetVehicleWeaponRider(controller) -> character. The prototypes as read: the
+/// tick (component, float seconds), the set-rider slot (controller, rider); neither reads a further argument.
+inline constexpr std::uint8_t kRiderTargetTickBytes[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48,
+                                                         0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48};
+inline constexpr SlotFact     kRiderTargetTick{L"the AI component's rider-target tick slot", 0x145657588,
+                                           {L"AIPCComp_Tick_RiderTargetFollow", 0x140A59CD0, kRiderTargetTickBytes}};
+inline constexpr std::uint8_t kSetRiderBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0xB8, 0x20,
+                                                  0x00, 0x00, 0x00, 0xE8, 0x98, 0xFD, 0x29, 0xFF};
+inline constexpr FunctionFact kSetRider{L"AIController_Vt868_SetRider", 0x142ECBDD8, kSetRiderBytes};
+inline constexpr SlotFact     kSetRiderSlots[] = {
+    {L"an AI controller's set-rider slot (+0x868), table A", 0x1456D2B18, kSetRider},
+    {L"an AI controller's set-rider slot (+0x868), table B", 0x1456D2F78, kSetRider},
+    {L"an AI controller's set-rider slot (+0x868), table C", 0x145B1A040, kSetRider}};
+inline constexpr std::uint8_t kVehicleRiderBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+                                                      0x24, 0x10, 0x57, 0xB8, 0x20, 0x00, 0x00, 0x00};
+inline constexpr FunctionFact kVehicleRider{L"AIController_GetVehicleWeaponRider", 0x140A59EFC, kVehicleRiderBytes};
+inline constexpr std::uint32_t kAiComponentController = 0x8;  // the AI component's controller
+/// Lucky Slots' reels: their open, CaitSlotReels_Open(reels, a2, a3, a4, a5, ownerType) -> u8, player-stopped only when
+/// the party leader's type is the owner's (its first instruction one block-aligned register save); its focus layer's
+/// push and pop, CaitSlotReels_SetFocusLayer(reels, push) on the game's one input object, called from these five sites
+/// (the open's own among them).
+inline constexpr std::uint8_t   kReelsOpenBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x44, 0x88, 0x4C,
+                                                     0x24, 0x20, 0x48, 0x89, 0x4C, 0x24, 0x08, 0x55};
+inline constexpr FunctionFact   kReelsOpen{L"CaitSlotReels_Open", 0x14376AC90, kReelsOpenBytes};
+inline constexpr std::size_t    kReelsOpenFirst = 5;  // its first instruction's length (mov [rsp+10h], rbx)
+inline constexpr std::uint8_t   kReelsFocusBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
+                                                      0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
+inline constexpr FunctionFact   kReelsFocus{L"CaitSlotReels_SetFocusLayer", 0x1437684BC, kReelsFocusBytes};
+inline constexpr std::uintptr_t kReelsFocusCalls[] = {0x1425CC192, 0x143710F9C, 0x143710FD6, 0x143767350, 0x14376AEFA};
+/// The Moogle battle component's dodge step (vtable +0x738, void (component, a2), both integer, as read): reached when the
+/// Moogle steps aside, it reads the battle system's lock byte (player 1's outside a seat's target scope) for its way.
+inline constexpr std::uint8_t kMoogleDodgeStepBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57,
+                                                         0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57};
+inline constexpr SlotFact     kMoogleDodgeStep{L"the Moogle battle component's dodge-step slot (+0x738)", 0x1456BA198,
+                                           {L"BattleCtrlComp_Vt738_DodgeStep", 0x14168FE08, kMoogleDodgeStepBytes}};
 
 // Battle targeting: the Condition target selector's select, bool(selector, u8 reason, UObject** out), in its vtable's
 // slot +0x88 (the out is written on every path; 0 keeps the current target). RE-p2-enemy-target-bias.md; the slot

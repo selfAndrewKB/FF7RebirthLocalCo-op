@@ -4,6 +4,7 @@
 #include "facts/engine.h"
 #include "platform/guarded.h"
 #include "players/actor_fields.h"
+#include "players/cait_sith.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
 #include "players/object_slot.h"
@@ -74,6 +75,10 @@ std::wstring Who(const void* object) noexcept
     if (const int seat = generation::SeatOfMember(object); SeatIndex(seat))
     {
         return std::wstring(SeatName(seat)) + L"'s member";
+    }
+    if (const int seat = cait_sith::SeatOfBody(object); SeatIndex(seat))
+    {
+        return std::wstring(SeatName(seat)) + L"'s Moogle";  // SeatOfMember said no: the body is the member's Moogle
     }
     if (object == players::actor_fields::Pawn(playerOne))
     {

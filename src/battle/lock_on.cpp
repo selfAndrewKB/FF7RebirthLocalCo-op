@@ -966,6 +966,16 @@ void Displayed(int seat, std::uintptr_t& object, std::uintptr_t& controller) noe
     controller      = pair.controller;
 }
 
+bool Locked(int player) noexcept
+{
+    if (player == 0)
+    {
+        const std::uintptr_t system = BattleSystem();
+        return system != 0 && ReadAt<std::uint8_t>(system + kLock) != 0;
+    }
+    return players::SeatIndex(player) && g_seats[static_cast<std::size_t>(player)].lock != 0;
+}
+
 void* Cursor(int seat) noexcept
 {
     return players::SeatIndex(seat) ? reinterpret_cast<void*>(SeatOf(seat).cursor) : nullptr;

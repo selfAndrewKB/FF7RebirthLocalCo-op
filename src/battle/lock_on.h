@@ -107,6 +107,10 @@ void Displayed(int seat, std::uintptr_t& object, std::uintptr_t& controller) noe
 /// `seat`'s target cursor widget (outside a TargetScope), or null.
 void* Cursor(int seat) noexcept;
 
+/// For the log: whether `player` is locked on (0 player 1: the battle system's byte as it stands, which is a seat's inside
+/// its TargetScope; s: the seat's own copy outside one). Any thread (a byte read, maybe one frame old).
+bool Locked(int player) noexcept;
+
 /// For the log: whether `seat`'s command target list was open at its last targeting run, and how many times it has
 /// opened (a HUD module logs its pass afresh when this changes).
 bool          TargetListOpen(int seat) noexcept;

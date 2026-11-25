@@ -16,6 +16,8 @@
 #include "battle/lock_group_coin.h"
 #include "battle/lock_on.h"
 #include "battle/menu_tint.h"
+#include "battle/moogle_rider.h"
+#include "battle/moogle_watch.h"
 #include "battle/player_hits.h"
 #include "battle/summon_seats.h"
 #include "battle/synergy_partner.h"
@@ -384,6 +386,10 @@ constexpr std::array kModules{
     Module{Call<&battle::equal_targeting::Install>, &battle::equal_targeting::Remove},
     // the seats' players' hits and the hits they take count as the player's
     Module{Call<&battle::player_hits::Install>, &battle::player_hits::Remove},
+    // a seat's riding Cait Sith counts as the player for his Moogle: its behaviour, its rider's target, its ridden mode
+    Module{Call<&battle::moogle_rider::Install>, &battle::moogle_rider::Remove},
+    // Debug lines on Lucky Slots' reels (their focus push and pop) and on the Moogle's dodge steps (the lock they read)
+    Module{Call<&battle::moogle_watch::Install>, &battle::moogle_watch::Remove},
     // each enemy aims at one of the players, a coin per action
     Module{Call<&battle::target_coin::Install>, &battle::target_coin::Remove},
     // lock groups (Stun Ray) prefer one of the players by each pick's coin

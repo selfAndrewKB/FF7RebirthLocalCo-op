@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +57,7 @@ ResolveFn              g_resolve      = nullptr;
 LeaderFn               g_leader       = nullptr;
 std::uintptr_t         g_handleVTable = 0;
 const void*            g_identity     = nullptr;  // the game's FTransform::Identity, the value each name is added with
+std::atomic<bool>      g_on{false};  // off: every redirect passes through (the crossing calls stay placed after Remove)
 
 /// A player's character the ride boards: seat 0 is player 1.
 struct Boarder
@@ -262,7 +264,7 @@ void WarpBoarders(const void* cmd) noexcept
 std::int32_t PhaseZero(void* cmd) noexcept
 {
     const auto original = reinterpret_cast<PhaseZeroFn>(g_phaseZero.Original());
-    if (!players::generation::OnGameThread())
+    if (!g_on.load(std::memory_order_acquire) || !players::generation::OnGameThread())
     {
         return original(cmd);
     }
@@ -367,13 +369,27 @@ bool SlotWalk(std::uint64_t key, std::uint8_t brain, void* desc) noexcept
 void* RiderNames(void* set, bool includeLeader) noexcept
 {
     void* const result = reinterpret_cast<NamesFn>(g_riderNames.Original())(set, includeLeader);
-    if (includeLeader && set != nullptr && players::generation::OnGameThread() && g_ride.count > 0)
+    if (includeLeader && set != nullptr && g_on.load(std::memory_order_acquire) && players::generation::OnGameThread() &&
+        g_ride.count > 0)
     {
         g_ride.level = platform::Level::Info;
         AddBoarders(set, false, L"lift's riders");
         g_ride = Ride{};  // carried from here by the game; nothing later reads the boarders
     }
     return result;
+}
+
+/// Puts the redirects back (`crossing`: the calls crossing a block too). The ride's state is the game thread's, reset
+/// there at the next first step.
+void Restore(bool crossing) noexcept
+{
+    for (platform::CallRedirect* call : {&g_phaseZero, &g_riderNames, &g_slotWalk, &g_slotNames})
+    {
+        if (call->IsInstalled() && (crossing || !call->Crosses()) && !call->Restore())
+        {
+            platform::Log(L"lift ride: a call of the ride was changed after us; left in place (it passes through)");
+        }
+    }
 }
 
 }  // namespace
@@ -411,18 +427,30 @@ bool Install(const platform::GameImage& image) noexcept
     g_leader       = reinterpret_cast<LeaderFn>(*leader);
     g_handleVTable = *vtable;
     g_identity     = value;
-    const bool placed =
-        g_slotNames.Install(image, facts::kLiftSlotNamesCall, *names, reinterpret_cast<std::uintptr_t>(&SlotNames)) &&
-        g_slotWalk.Install(image, facts::kLiftSlotWalkCall, *walk, reinterpret_cast<std::uintptr_t>(&SlotWalk)) &&
-        g_riderNames.Install(image, facts::kLiftAttachRiderNamesCall, *names, reinterpret_cast<std::uintptr_t>(&RiderNames)) &&
-        g_phaseZero.Install(image, facts::kLiftTickPhaseZeroCall, *phaseZero, reinterpret_cast<std::uintptr_t>(&PhaseZero));
-    if (!placed)
+    // The walk request's call and the tick's call of the first step cross a 16-byte block: placed from this thread, at
+    // the mod's install, before any world exists, so no thread can be at them (InstallFromOwnThread's rule).
+    const auto place = [&image](platform::CallRedirect& call, std::uintptr_t idaSite, std::uintptr_t target,
+                                std::uintptr_t replacement) {
+        const auto site = image.Rebase(idaSite, 5);
+        return site && call.InstallFromOwnThread(*site, target, replacement);
+    };
+    const bool slots   = place(g_slotNames, facts::kLiftSlotNamesCall, *names,
+                               reinterpret_cast<std::uintptr_t>(&SlotNames));
+    const bool walks   = place(g_slotWalk, facts::kLiftSlotWalkCall, *walk, reinterpret_cast<std::uintptr_t>(&SlotWalk));
+    const bool riders  = place(g_riderNames, facts::kLiftAttachRiderNamesCall, *names,
+                               reinterpret_cast<std::uintptr_t>(&RiderNames));
+    const bool started = place(g_phaseZero, facts::kLiftTickPhaseZeroCall, *phaseZero,
+                               reinterpret_cast<std::uintptr_t>(&PhaseZero));
+    if (!slots || !walks || !riders || !started)
     {
-        Remove();
-        platform::Log(L"lift ride: a call of the ride is not as the research read it; players 2 and 3 are not boarded or "
-                      L"carried (going up they may fall through)");
+        Restore(true);  // still at the install: the crossing calls may come back too
+        const auto ok = [](bool placed) { return placed ? L"ok" : L"FAILED"; };
+        platform::Log(L"lift ride: a call of the ride is not as the research read it (slot names {}, walk request {}, riders "
+                      L"{}, first step {}); players 2 and 3 are not boarded or carried (going up they may fall through)",
+                      ok(slots), ok(walks), ok(riders), ok(started));
         return false;
     }
+    g_on.store(true, std::memory_order_release);
     platform::Log(L"lift ride: at a lift's start players 2 and 3, and player 1 when off the lift, are boarded onto the "
                   L"game's slots with its own warp and carried as its own riders");
     return true;
@@ -430,15 +458,10 @@ bool Install(const platform::GameImage& image) noexcept
 
 void Remove() noexcept
 {
-    g_ride      = Ride{};
-    g_announced = nullptr;
-    for (platform::CallRedirect* call : {&g_phaseZero, &g_riderNames, &g_slotWalk, &g_slotNames})
-    {
-        if (call->IsInstalled() && !call->Restore())
-        {
-            platform::Log(L"lift ride: a call of the ride was changed after us; left in place (it passes through)");
-        }
-    }
+    // A call crossing a block is put back only from the one thread that can run it, which unloading is not: it stays,
+    // and passes through from here on.
+    g_on.store(false, std::memory_order_release);
+    Restore(false);
 }
 
 }  // namespace lss::world::lift_riders

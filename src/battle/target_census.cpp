@@ -15,6 +15,7 @@
 #include "platform/vtable_entry.h"
 #include "players/describe.h"
 #include "players/game_globals.h"
+#include "players/cait_sith.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
 #include "players/unreal_access.h"
@@ -270,7 +271,8 @@ Whose WhoseIs(void* target, const void* leader) noexcept
     {
         return Whose::Nobody;
     }
-    if (const int seat = players::generation::SeatOfMember(target); players::SeatIndex(seat))
+    // A seat's Cait Sith's Moogle is his: an enemy aiming at it aims at that seat, as the game's own decoy rule has it.
+    if (const int seat = players::cait_sith::SeatOfBody(target); players::SeatIndex(seat))
     {
         return static_cast<Whose>(seat);
     }

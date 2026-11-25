@@ -7,8 +7,11 @@
 #include "platform/log.h"
 #include "platform/verified_code.h"
 #include "platform/vtable_entry.h"
+#include "players/cait_sith.h"
 #include "players/generation.h"
+#include "players/object_fields.h"
 #include "players/seats.h"
+#include "players/weak_object.h"
 #include "scopes/leader_answer.h"
 #include "scopes/thread_hold.h"
 
@@ -52,6 +55,7 @@ constexpr platform::FunctionFact kGated{L"BattleComp2_Vt380_OnTakeDamage_Gated",
 // by the overrides as their parent, so it runs inside a wrapped call).
 constexpr std::size_t        kSlots      = 10;
 constexpr std::size_t        kPlayerSlot = 2;  // a member's own component: the battle-player slot, where a human is the victim
+constexpr std::size_t        kMoogleSlot = 6;  // Cait Sith's Moogle's component, the other slot a human's body is hit on
 constexpr platform::SlotFact kSlotFacts[kSlots] = {
     {L"the Enemy battle component's damage slot", 0x1455FEBB0, kEnemy},
     {L"the EnemyEN2228 battle component's damage slot", 0x145B4DDD8, kEnemy},
@@ -114,12 +118,24 @@ struct Involvement
     int         human    = kNoHuman;  // 0 player 1, s seat s
     bool        attacks  = false;     // the human is the attacker (else the character hit)
     int         type     = -1;        // the seat's member's player type: the leader test's extra yes (a seat only)
-    const void* member   = nullptr;   // the seat's member (a seat only)
+    const void* member   = nullptr;   // the seat's member when it attacks itself (the summon gauge's leader read)
+    bool        moogle   = false;     // the body is the seat's Cait Sith's Moogle
 };
 
-/// The human `attacker` is, or that `component` (on the battle-player slot only) belongs to: a seat's member, or
-/// player 1's character (the party leader). Any thread: the types come from equal_targeting's per-frame copy.
-Involvement Involved(std::uint64_t component, std::uint64_t attacker, bool victimSlot) noexcept
+/// Which damage slot a call came through, as far as the victim goes.
+enum class VictimSlot
+{
+    None,    // the victim is never a human's own body here
+    Player,  // a member's own component
+    Moogle,  // Cait Sith's Moogle's component
+};
+
+/// The human `attacker` is, or that `component` belongs to: a seat's member, a seat's Cait Sith's Moogle, or player 1's
+/// character (the party leader). The game answers its own questions about a Moogle from its owner (its leader test
+/// asks the owner), so a seat's Moogle's hit is the seat attacking and its wounds are the seat's; the summon gauge's one
+/// leader read compares the attacker itself and stays the game's for a Moogle, as for player 1's. Any thread: the types
+/// come from equal_targeting's per-frame copy, the Moogles from players/cait_sith's.
+Involvement Involved(std::uint64_t component, std::uint64_t attacker, VictimSlot victimSlot) noexcept
 {
     const auto  types = equal_targeting::Types();
     const void* members[players::kMaxPlayers] = {};  // by seat; index 0 unused
@@ -140,13 +156,29 @@ Involvement Involved(std::uint64_t component, std::uint64_t attacker, bool victi
         {
             return {seat, true, types->type[seat], members[seat]};
         }
+        if (by != nullptr && by == players::cait_sith::SeatMoogle(seat) && types->Has(seat))
+        {
+            return {seat, true, types->type[seat], nullptr, true};
+        }
     }
     const void* const leader = g_resolveLeader != nullptr ? g_resolveLeader() : nullptr;
     if (by != nullptr && by == leader)
     {
         return {0, true, -1, nullptr};
     }
-    if (victimSlot)
+    if (victimSlot == VictimSlot::Moogle)
+    {
+        const void* owner = players::weak_object::ObjectOf(ReadField<std::uint64_t>(reinterpret_cast<const void*>(component),
+                                                                                      facts::kFatMoogleComponentOwner));
+        for (int seat = 1; seat <= players::kSeatsBuilt; ++seat)
+        {
+            if (owner != nullptr && owner == members[seat] && types->Has(seat))
+            {
+                return {seat, false, types->type[seat], nullptr, true};
+            }
+        }
+    }
+    if (victimSlot == VictimSlot::Player)
     {
         const int hit = scopes::leader_answer::ComponentPlayerType(reinterpret_cast<const void*>(component));
         for (int seat = 1; seat <= players::kSeatsBuilt; ++seat)
@@ -203,16 +235,19 @@ std::uint64_t Damage(std::uint64_t component, std::uint64_t attacker, std::uint6
     {
         return original(component, attacker, hit, damage, e);
     }
-    const Involvement who = Involved(component, attacker, I == kPlayerSlot);
+    const Involvement who = Involved(component, attacker,
+                                     I == kPlayerSlot   ? VictimSlot::Player
+                                     : I == kMoogleSlot ? VictimSlot::Moogle
+                                                        : VictimSlot::None);
     if (who.human == kNoHuman)
     {
         return original(component, attacker, hit, damage, e);
     }
     if (who.human >= 1)
     {
-        platform::LogDebug(L"player hits: {}'s character {} on {} {:#x}; {} counts as the player in this call",
-                           players::SeatName(who.human), who.attacks ? L"hits" : L"is hit", kSlotNames[I], component,
-                           players::SeatName(who.human));
+        platform::LogDebug(L"player hits: {}'s {} {} on {} {:#x}; {} counts as the player in this call",
+                           players::SeatName(who.human), who.moogle ? L"Moogle" : L"character", who.attacks ? L"hits" : L"is hit",
+                           kSlotNames[I], component, players::SeatName(who.human));
     }
     else
     {
@@ -241,7 +276,7 @@ std::uint64_t Sensing(std::uint64_t controller, std::uint64_t causer, std::uint6
                       std::uint64_t direction) noexcept
 {
     const auto        original = reinterpret_cast<DamageFn>(Call.Original());
-    const Involvement who      = Involved(0, causer, false);
+    const Involvement who      = Involved(0, causer, VictimSlot::None);
     if (who.human == kNoHuman)
     {
         return original(controller, causer, handle, type, direction);
@@ -263,7 +298,7 @@ std::uint64_t Sensing(std::uint64_t controller, std::uint64_t causer, std::uint6
 std::uint64_t LethalTest(std::uint64_t victim, std::uint64_t results, std::uint64_t attacker) noexcept
 {
     const auto        original = reinterpret_cast<LethalTestFn>(g_lethalTest.Original());
-    const Involvement who      = Involved(0, attacker, false);
+    const Involvement who      = Involved(0, attacker, VictimSlot::None);
     if (who.human < 1)
     {
         return original(victim, results, attacker);
