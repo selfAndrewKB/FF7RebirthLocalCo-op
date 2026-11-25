@@ -9,6 +9,7 @@
 
 #include "platform/verified_code.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace lss::facts {
@@ -111,5 +112,27 @@ inline constexpr std::uint8_t kTerritoryContainsPointBytes[] = {0x48, 0x89, 0x5C
                                                                 0x00, 0x00, 0x00, 0xE8, 0x50, 0x59, 0x57, 0x01};
 inline constexpr FunctionFact kTerritoryContainsPoint{L"EnemyTerritory_ContainsPoint", 0x140BF6218,
                                                       kTerritoryContainsPointBytes};
+
+/// The lift ride (field event command 231, EndActionControlLift; RE-lift-riders.md): the riders it carries on the lift's
+/// socket are the names its builder EndActionControlLift_CollectLeaderFollowerTags(set, includeLeader) -> set puts in a
+/// map keyed by each character's Tags[0]: the leader and the AI followers registered under it. The call of the builder
+/// in the attach (EndActionControlLift_AttachRidersToLiftSocket224, the ride's start, includeLeader = 1); the map's add
+/// as the builder's own callback makes it, add(set, &outId, {const FName* key, const value* value}), with the value the
+/// game's shared unset one (48 bytes of 0xFF, its address taken with `lea`).
+inline constexpr std::uint8_t kLiftRiderNamesBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x74,
+                                                        0x24, 0x20, 0x57, 0xB8, 0x70, 0x00, 0x00, 0x00,
+                                                        0xE8, 0xC7, 0x4B, 0xCB, 0x00, 0x48, 0x2B, 0xE0};
+inline constexpr FunctionFact kLiftRiderNames{L"EndActionControlLift_CollectLeaderFollowerTags", 0x1414B6FA4,
+                                              kLiftRiderNamesBytes};
+inline constexpr std::uintptr_t kLiftAttachRiderNamesCall = 0x1414B8D38;
+inline constexpr std::uint8_t   kNameMapAddBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+                                                      0x24, 0x10, 0x57, 0xB8, 0x40, 0x00, 0x00, 0x00,
+                                                      0xE8, 0x77, 0x90, 0x07, 0x01, 0x48, 0x2B, 0xE0};
+inline constexpr FunctionFact   kNameMapAdd{L"the lift riders' map add", 0x1410F2AF4, kNameMapAddBytes};
+inline constexpr std::uintptr_t kUnsetValue     = 0x149072930;
+inline constexpr std::size_t    kUnsetValueSize = 0x30;
+/// ACharacter::BasedMovement.MovementBase (the primitive it stands on): the game's own "on the leader's floor" test
+/// in the ride's safe list compares it with the leader's.
+inline constexpr std::uint32_t kCharacterMovementBase = 0x2A0;
 
 }  // namespace lss::facts

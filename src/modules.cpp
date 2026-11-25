@@ -115,6 +115,7 @@
 #include "world/charapop_near.h"
 #include "world/field_pickup.h"
 #include "world/levers.h"
+#include "world/lift_riders.h"
 #include "world/nav_strand.h"
 #include "menu/coop_menu.h"
 #include "world/party_warp.h"
@@ -287,6 +288,8 @@ constexpr std::array kModules{
     Module{Call<&world::run_catch_up::Install>, nullptr},
     // L3 twice in a fight brings a character shut outside the fight's area in (the game's gather, one member)
     Module{Call<&battle::arena_warp::Install>, nullptr},
+    // a seat's member on player 1's floor at a lift's start carried with the lift, as the game's own riders
+    Module{Call<&world::lift_riders::Install>, &world::lift_riders::Remove},
     // the stop of a walk player 2 or 3 keeps (lead-holder keeps), marked in that player's view only
     Module{Call<&hud::lead_mark::Install>, &hud::lead_mark::Remove},
     // a seat's chocobo vaults without taking both ride framings

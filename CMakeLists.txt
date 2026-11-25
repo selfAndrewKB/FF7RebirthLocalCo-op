@@ -139,6 +139,7 @@ add_library(LocalSplitScreen SHARED
     src/input/walk_limits.cpp
     src/world/field_pickup.cpp
     src/world/levers.cpp
+    src/world/lift_riders.cpp
     src/world/shooting_targets.cpp
     src/feedback/pad_rumble.cpp
     src/feedback/combat_rumble.cpp
@@ -422,6 +423,7 @@ lss_test(state_path)
 lss_test(lead_keep_rules)
 lss_test(low_health_rules)
 lss_test(lever_rules)
+lss_test(lift_riders_rules)
 lss_test(rope_rules)
 lss_test(story_box_rules)
 lss_test(battle_rates_rules)
