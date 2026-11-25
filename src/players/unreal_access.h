@@ -94,8 +94,13 @@ UObject* GameInstance() noexcept;
 /// pointer read guarded. Null if the actor, the offset or the field cannot be read. Game thread.
 const std::byte* RootOf(const void* actor) noexcept;
 
-/// The component an actor's RootComponent is attached to (a ride's; Cait Sith's Moogle's root while he rides it), or null.
+/// The component an actor's RootComponent is attached to (a ride's; the mesh of Cait Sith's Moogle while he rides it),
+/// or null.
 const void* RootAttachParent(const void* actor) noexcept;
+
+/// The actor that owns the component an actor's RootComponent is attached to (the ride itself, whichever of its
+/// components carries him: a scooter, Cait Sith's Moogle), or null.
+const void* RootAttachOwner(const void* actor) noexcept;
 
 /// An actor's world location: its RootComponent's world translation (the reflected AActor offset,
 /// found once). False if the actor, its root or the field cannot be read. Game thread.

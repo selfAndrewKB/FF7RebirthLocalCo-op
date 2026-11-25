@@ -195,8 +195,6 @@ constexpr float          kMoveEpsilon       = 1e-4f;        // FieldSummonBody's
 constexpr float          kWarpDistance      = 5000.0f;      // the rental-return warp: > 50 m from the leader
 constexpr float          kNearTarget        = 300.0f;       // the ask's Debug line: the seat's member within 3 m of the mark
 constexpr std::uint32_t  kMeshOwner         = 0xA0;         // a component's owner (the notify's mesh -> the rider)
-constexpr std::uint32_t  kActorRoot         = 0x138;        // an actor's root component
-using facts::kSceneComponentAttachParent;
 
 constexpr auto     kSummaryEvery = std::chrono::seconds(10);
 constexpr int      kIdleTicks    = 4;          // the coordinator's own ticks run to bring it to idle on a forced end
@@ -426,15 +424,9 @@ bool CameraModuleOn(const void* controller) noexcept
     return own_ride::CameraModule15(controller) != nullptr;
 }
 
-/// The actor `actor`'s root is attached to (root +0x138 -> attach parent +0xC0 -> owner +0xA0), or null.
-const void* AttachedTo(const void* actor) noexcept
-{
-    return ReadPointer(ReadPointer(ReadPointer(actor, kActorRoot), kSceneComponentAttachParent), kMeshOwner);
-}
-
 const wchar_t* AttachText(const void* actor, const void* scooter) noexcept
 {
-    const void* parent = AttachedTo(actor);
+    const void* parent = players::unreal::RootAttachOwner(actor);
     return parent == nullptr ? L"nothing" : parent == scooter ? L"the scooter" : L"another actor";
 }
 

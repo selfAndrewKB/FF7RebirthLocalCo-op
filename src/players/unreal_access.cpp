@@ -152,6 +152,11 @@ const void* RootAttachParent(const void* actor) noexcept
     return platform::ReadPointer(RootOf(actor), facts::kSceneComponentAttachParent);
 }
 
+const void* RootAttachOwner(const void* actor) noexcept
+{
+    return platform::ReadPointer(RootAttachParent(actor), facts::kActorComponentOwner);
+}
+
 namespace {
 
 // USceneComponent's world transform: its rotation (a quaternion x y z w) and translation.

@@ -174,8 +174,10 @@ inline constexpr FunctionFact kPlayerTypeFromComponent{L"EndCharacter_GetPlayerT
 /// The AI follow state's player-subject class (vtable, data): FollowState_TickTeleportEQS at its +0x58, ForceTeleport
 /// +0x270, FinishForcedTeleportNow +0x278 (world/party_warp).
 inline constexpr std::uintptr_t kFollowStatePlayerVTable = 0x145657190;
-// Enemy AI controllers (EndAIControllerEnemyBase, both builds): an FWeakObjectPtr to the enemy character.
-inline constexpr std::uint32_t kEnemyControllerCharacter = 0x464;
+// An AI controller's FWeakObjectPtr to the character it drives (EndAIController: an enemy's, an AI member's, Cait Sith's
+// Moogle's; both builds).
+inline constexpr std::uint32_t kAiControllerPawn         = 0x464;
+inline constexpr std::uint32_t kEnemyControllerCharacter = kAiControllerPawn;
 // The AI controller's active brain and its state (RE-p2-member-handover.md)
 inline constexpr std::uint32_t kAiActiveBrain = 0x518;
 inline constexpr std::uint32_t kBrainIndex    = 0x19;  // u8; 0 is the base brain
@@ -262,7 +264,7 @@ inline constexpr FunctionFact   kRiderIsLeader{L"Party_IsLeader_OptNotAutoPlay",
 inline constexpr std::uintptr_t kRiderIsLeaderLeaderCall = 0x1417DA715;
 /// The rider's target and attacks: the AI component's tick that follows its rider's target while the leader test says
 /// yes for the rider (its two inner tests too: the lock-or-rider test and the attack queue), one vtable slot; the AI
-/// controller's set-rider slot (+0x868), which starts the ridden mode on the same test, in three vtables; and the
+/// controller's set-rider slot (+0x408), which starts the ridden mode on the same test, in three vtables; and the
 /// rider lookup they share, AIController_GetVehicleWeaponRider(controller) -> character. The prototypes as read: the
 /// tick (component, float seconds), the set-rider slot (controller, rider); neither reads a further argument.
 inline constexpr std::uint8_t kRiderTargetTickBytes[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48,
@@ -273,13 +275,31 @@ inline constexpr std::uint8_t kSetRiderBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 
                                                   0x00, 0x00, 0x00, 0xE8, 0x98, 0xFD, 0x29, 0xFF};
 inline constexpr FunctionFact kSetRider{L"AIController_Vt868_SetRider", 0x142ECBDD8, kSetRiderBytes};
 inline constexpr SlotFact     kSetRiderSlots[] = {
-    {L"an AI controller's set-rider slot (+0x868), table A", 0x1456D2B18, kSetRider},
-    {L"an AI controller's set-rider slot (+0x868), table B", 0x1456D2F78, kSetRider},
-    {L"an AI controller's set-rider slot (+0x868), table C", 0x145B1A040, kSetRider}};
+    {L"an AI controller's set-rider slot (+0x408), table A", 0x1456D2B18, kSetRider},
+    {L"an AI controller's set-rider slot (+0x408), table B", 0x1456D2F78, kSetRider},
+    {L"an AI controller's set-rider slot (+0x408), table C", 0x145B1A040, kSetRider}};
 inline constexpr std::uint8_t kVehicleRiderBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
                                                       0x24, 0x10, 0x57, 0xB8, 0x20, 0x00, 0x00, 0x00};
 inline constexpr FunctionFact kVehicleRider{L"AIController_GetVehicleWeaponRider", 0x140A59EFC, kVehicleRiderBytes};
 inline constexpr std::uint32_t kAiComponentController = 0x8;  // the AI component's controller
+/// The Moogle's target on foot, where it fights as an AI ally: AI allies attack the party leader's target,
+/// Leader_GetAICompTarget(out) -> the leader's AI component target (a TSharedRef pair), read by its one call of the
+/// leader resolver (the call crosses a block). Its two Moogle-side askers: the target selector's rule try,
+/// AITargetSel_TryRule(selector, a2, a3, a4, int a5) -> u8, at its one call (its criteria 19 and 21 ask), the selector's
+/// controller at +0x8; and the behaviour-tree decorator "is my target the leader's target", Eval(decorator, tree
+/// component, node memory) -> bool, one vtable slot, re-run each tick to abort an attack when it flips, the tree
+/// component's AI controller at +0xC0.
+inline constexpr std::uintptr_t kLeaderTargetLeaderCall   = 0x143079A3E;
+inline constexpr std::uint8_t   kTargetRuleBytes[]        = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C,
+                                                             0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57};
+inline constexpr FunctionFact   kTargetRule{L"AITargetSel_TryRule_FilterAndPick", 0x142F07820, kTargetRuleBytes};
+inline constexpr std::uintptr_t kTargetRuleCall           = 0x142F002C6;
+inline constexpr std::uint32_t  kTargetSelectorController = kAiComponentController;
+inline constexpr std::uint8_t   kLeaderTargetDecoBytes[]  = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74,
+                                                             0x24, 0x18, 0x48, 0x89, 0x7C, 0x24, 0x20, 0x55};
+inline constexpr SlotFact kLeaderTargetDeco{L"the leader-target decorator's condition slot", 0x146507020,
+                                            {L"AIPCDeco_IsLeaderTargetCharacter_Eval", 0x142F0F554, kLeaderTargetDecoBytes}};
+inline constexpr std::uint32_t kTreeComponentController = 0xC0;
 /// Lucky Slots' reels: their open, CaitSlotReels_Open(reels, a2, a3, a4, a5, ownerType) -> u8, player-stopped only when
 /// the party leader's type is the owner's (its first instruction one block-aligned register save); its focus layer's
 /// push and pop, CaitSlotReels_SetFocusLayer(reels, push) on the game's one input object, called from these five sites

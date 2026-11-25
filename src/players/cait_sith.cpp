@@ -30,9 +30,11 @@ TestFn   g_isCaitSith  = nullptr;  // null: no ride state is known (RideState an
 TestFn   g_mounting    = nullptr;
 TestFn   g_gettingOff  = nullptr;
 
-/// A seat's Moogle and ride flag as of the last tick (index 0, player 1's, unused). Written on the game thread.
+/// A seat's member, its Moogle and ride flag as of the last tick (index 0, player 1's, unused). Written on the game
+/// thread.
 struct SeatMoogleState
 {
+    std::atomic<const void*> member{nullptr};
     std::atomic<const void*> moogle{nullptr};
     std::atomic<bool>        mounted{false};
 };
@@ -103,13 +105,14 @@ void* MoogleOf(const void* character) noexcept
 
 namespace {
 
-/// `character` rides `moogle` (its own, out): his ride flag is set and his root is attached to the Moogle's. Both,
-/// so a mount or a dismount half done (the flag and the attachment change apart) counts as neither.
+/// `character` rides `moogle` (its own, out): his ride flag is set and his root is attached to the Moogle (the game
+/// attaches it to the Moogle's mesh, not its root). Both, so a mount or a dismount half done (the flag and the
+/// attachment change apart) counts as neither.
 bool Rides(const void* character, const void* moogle) noexcept
 {
     std::uint8_t ride = 0;
     return moogle != nullptr && Read(character, facts::kCaitSithMounted, ride) && ride != 0 &&
-           unreal::RootAttachParent(character) == unreal::RootOf(moogle);
+           unreal::RootAttachOwner(character) == moogle;
 }
 
 }  // namespace
@@ -134,10 +137,11 @@ void Tick() noexcept
     }
     for (int seat = 1; seat <= kSeatsBuilt; ++seat)
     {
-        SeatMoogleState& state  = g_seats[static_cast<std::size_t>(seat)];
-        const void*      member = generation::Active(seat) ? generation::MemberOf(seat) : nullptr;
+        SeatMoogleState& state      = g_seats[static_cast<std::size_t>(seat)];
+        const void*      member     = generation::Active(seat) ? generation::MemberOf(seat) : nullptr;
         const void*      moogle     = MoogleOf(member);
         const bool       mounted    = Rides(member, moogle);
+        state.member.store(member);  // before the Moogle: a reader that finds the Moogle finds its member
         const void*      was        = state.moogle.exchange(moogle);
         const bool       wasMounted = state.mounted.exchange(mounted);
         if (was == moogle && wasMounted == mounted)
@@ -163,6 +167,19 @@ const void* SeatMoogle(int seat) noexcept
 bool SeatMounted(int seat) noexcept
 {
     return SeatIndex(seat) && g_seats[static_cast<std::size_t>(seat)].mounted.load();
+}
+
+const void* SeatMoogleOwner(const void* moogle) noexcept
+{
+    for (int seat = 1; moogle != nullptr && seat < kMaxPlayers; ++seat)
+    {
+        const SeatMoogleState& state = g_seats[static_cast<std::size_t>(seat)];
+        if (state.moogle.load() == moogle)
+        {
+            return state.member.load();
+        }
+    }
+    return nullptr;
 }
 
 int SeatOfBody(const void* actor) noexcept

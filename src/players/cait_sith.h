@@ -56,6 +56,10 @@ const void* SeatMoogle(int seat) noexcept;
 /// The seat's member is Cait Sith riding his Moogle, as of this tick. Any thread.
 bool SeatMounted(int seat) noexcept;
 
+/// The seat's member (Cait Sith) whose Moogle `moogle` is, as of this tick, or null. Any thread (the member as the
+/// seat holds it: a live character while the seat plays him).
+const void* SeatMoogleOwner(const void* moogle) noexcept;
+
 /// The seat whose member is `actor` or whose member's Moogle it is (SeatOfMember, widened), or -1. Any thread.
 int SeatOfBody(const void* actor) noexcept;
 

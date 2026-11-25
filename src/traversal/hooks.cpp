@@ -981,8 +981,7 @@ std::uintptr_t Hit(void* gun, std::uint8_t kind) noexcept
     {
         return original(gun, kind);
     }
-    const void* character = ReadPointer(ReadPointer(ReadPointer(gun, facts::kActorRootComponent), facts::kSceneComponentAttachParent),
-                                        facts::kActorComponentOwner);
+    const void* character = players::unreal::RootAttachOwner(gun);
     const int   seat      = SeatOfCharacter(character);
     const auto  type      = seat >= 1 ? session::party_member::PlayerTypeOf(players::generation::MemberOf(seat)) : std::nullopt;
     if (!type)

@@ -12,6 +12,7 @@
 #include "players/generation.h"
 #include "players/object_fields.h"
 #include "players/seats.h"
+#include "players/weak_object.h"
 #include "scopes/leader_answer.h"
 #include "scopes/thread_hold.h"
 
@@ -37,12 +38,21 @@ using LeaderFn       = void* (*)(void* unused, const void* asked);
 using TickFn         = void (*)(void* component, float deltaTime);
 using SetRiderFn     = void (*)(void* controller, void* rider);
 using VehicleRiderFn = void* (*)(const void* controller);
+using ResolveFn      = void* (*)();
+using TargetRuleFn   = std::uint8_t (*)(void* selector, void* a2, void* a3, void* a4, int a5);
+using DecoratorFn    = bool (*)(void* decorator, void* treeComponent, void* nodeMemory);
 
 // Set at install.
 platform::CallRedirect                                              g_leaderRead;
 platform::VTableEntry                                               g_tick;
 std::array<platform::VTableEntry, std::size(facts::kSetRiderSlots)> g_setRider;
 VehicleRiderFn                                                      g_vehicleRider = nullptr;
+platform::CallRedirect                                              g_leaderTargetRead, g_targetRule;
+platform::VTableEntry                                               g_leaderTargetDeco;
+std::atomic<bool>                                                   g_on{false};  // off: the leader-target levers pass through
+
+/// The seat's Cait Sith whose Moogle this thread's AI asks for now (the leader-target askers hold it), else null.
+thread_local const void* t_askingOwner = nullptr;
 
 /// What a lever answered for a seat, said once per seat (Debug), by kind.
 enum Kind
@@ -50,16 +60,20 @@ enum Kind
     kRiderIsLeader,
     kRiderTarget,
     kRidden,
+    kTargetRule,
+    kTargetDecorator,
     kKinds,
 };
 constexpr const wchar_t* kKindText[kKinds] = {L"its rider counts as the player for its behaviour",
                                               L"it follows its rider's target",
-                                              L"its ridden mode starts as for the player's"};
+                                              L"its ridden mode starts as for the player's",
+                                              L"on foot its target choice takes its rider's target for the leader's",
+                                              L"on foot its attack is kept or dropped on its rider's target"};
 std::array<std::array<std::atomic<bool>, players::kMaxPlayers>, kKinds> g_said{};
 
 void SayOnce(Kind kind, int seat) noexcept
 {
-    if (platform::Enabled(platform::Level::Debug) &&
+    if (players::SeatIndex(seat) && platform::Enabled(platform::Level::Debug) &&
         !g_said[kind][static_cast<std::size_t>(seat)].exchange(true, std::memory_order_relaxed))
     {
         platform::LogDebug(L"Moogle rider: {}'s Moogle: {} (first answer, thread {})", players::SeatName(seat),
@@ -149,8 +163,101 @@ void SetRider(void* controller, void* rider) noexcept
 constexpr std::array<SetRiderFn, 3> kSetRiderWrappers{&SetRider<0>, &SetRider<1>, &SetRider<2>};
 static_assert(kSetRiderWrappers.size() == std::size(facts::kSetRiderSlots), "a wrapper per set-rider slot");
 
+/// Any built seat's member has his Moogle out now (the cheap test before any game memory is read).
+bool AnyMoogle() noexcept
+{
+    for (int seat = 1; seat <= players::kSeatsBuilt; ++seat)
+    {
+        if (players::cait_sith::SeatMoogle(seat) != nullptr)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The seat's Cait Sith whose Moogle the controller at `field` bytes into `object` drives, else null; nothing is read
+/// while no seat has a Moogle out. Any thread.
+const void* MoogleOwner(const void* object, std::uint32_t field) noexcept
+{
+    if (object == nullptr || !g_on.load(std::memory_order_acquire) || !AnyMoogle())
+    {
+        return nullptr;
+    }
+    const void* const controller = ReadPointer(object, field);
+    return controller != nullptr
+               ? players::cait_sith::SeatMoogleOwner(players::weak_object::ObjectIn(controller, facts::kAiControllerPawn))
+               : nullptr;
+}
+
+/// The leader read inside "the leader's target": while this thread asks for a seat's Moogle, its Cait Sith (the
+/// leader the Moogle answers to, as player 1's Moogle answers to player 1's Cait Sith), while he is still that seat's
+/// member (a member changed since the last tick gets the game's answer).
+void* LeaderTargetRead() noexcept
+{
+    const void* const owner = g_on.load(std::memory_order_acquire) ? t_askingOwner : nullptr;
+    return owner != nullptr && RiderSeat(owner) >= 1 ? const_cast<void*>(owner)
+                                                     : reinterpret_cast<ResolveFn>(g_leaderTargetRead.Original())();
+}
+
+std::uint8_t TargetRule(void* selector, void* a2, void* a3, void* a4, int a5) noexcept
+{
+    const auto        original = reinterpret_cast<TargetRuleFn>(g_targetRule.Original());
+    const void* const owner    = MoogleOwner(selector, facts::kTargetSelectorController);
+    if (owner == nullptr)
+    {
+        return original(selector, a2, a3, a4, a5);
+    }
+    SayOnce(kTargetRule, players::cait_sith::SeatOfBody(owner));
+    return scopes::thread_hold::Holding(t_askingOwner, owner, original, selector, a2, a3, a4, a5);
+}
+
+bool TargetDecorator(void* decorator, void* treeComponent, void* nodeMemory) noexcept
+{
+    const auto        original = reinterpret_cast<DecoratorFn>(g_leaderTargetDeco.Original());
+    const void* const owner    = MoogleOwner(treeComponent, facts::kTreeComponentController);
+    if (owner == nullptr)
+    {
+        return original(decorator, treeComponent, nodeMemory);
+    }
+    SayOnce(kTargetDecorator, players::cait_sith::SeatOfBody(owner));
+    return scopes::thread_hold::Holding(t_askingOwner, owner, original, decorator, treeComponent, nodeMemory);
+}
+
 }  // namespace
 
+namespace {
+
+/// The leader-target levers, all or none (the riding levers above stand without them). The leader read's call crosses
+/// a block: placed from this thread, before any world exists (no thread at it).
+void InstallLeaderTarget(const platform::GameImage& image) noexcept
+{
+    const auto leader = platform::FindFunction(image, facts::kResolvePartyLeader);
+    const auto rule   = platform::FindFunction(image, facts::kTargetRule);
+    const auto read   = image.Rebase(facts::kLeaderTargetLeaderCall, 5);
+    bool       placed = players::weak_object::Known() && leader && rule && read &&
+                  g_leaderTargetRead.InstallFromOwnThread(*read, *leader, reinterpret_cast<std::uintptr_t>(&LeaderTargetRead)) &&
+                  g_targetRule.Install(image, facts::kTargetRuleCall, *rule, reinterpret_cast<std::uintptr_t>(&TargetRule)) &&
+                  platform::ReplaceSlot(image, facts::kLeaderTargetDeco, reinterpret_cast<std::uintptr_t>(&TargetDecorator),
+                                        g_leaderTargetDeco);
+    if (!placed)
+    {
+        // Still at the install: every placed lever comes back, the crossing call too.
+        for (platform::CallRedirect* redirect : {&g_leaderTargetRead, &g_targetRule})
+        {
+            if (redirect->IsInstalled() && !redirect->Restore())
+            {
+                platform::Log(L"Moogle rider: a call was changed while placing; left in place (it passes through)");
+            }
+        }
+        platform::Log(L"Moogle rider: on foot the Moogles of players 2 and 3 follow player 1's target (a check failed)");
+        return;
+    }
+    g_on.store(true, std::memory_order_release);
+    platform::Log(L"Moogle rider: on foot a seat's Moogle takes its Cait Sith's target where AI allies take the leader's");
+}
+
+}  // namespace
 bool Install(const platform::GameImage& image) noexcept
 {
     const auto test    = platform::FindFunction(image, facts::kRiderIsLeader);
@@ -180,11 +287,26 @@ bool Install(const platform::GameImage& image) noexcept
     }
     platform::Log(L"Moogle rider: a seat's riding Cait Sith counts as the player for his Moogle's behaviour, target and "
                   L"ridden mode");
+    InstallLeaderTarget(image);
     return true;
 }
 
 void Remove() noexcept
 {
+    g_on.store(false, std::memory_order_release);
+    // A call crossing a block stays (only its own thread may put it back) and passes through from here on.
+    for (platform::CallRedirect* redirect : {&g_leaderTargetRead, &g_targetRule})
+    {
+        if (redirect->IsInstalled() && !redirect->Crosses() && !redirect->Restore())
+        {
+            platform::Log(L"Moogle rider: a leader-target call was changed after us; left in place (it passes through)");
+        }
+    }
+    if (!g_leaderTargetDeco.Restore())
+    {
+        platform::Log(L"Moogle rider: the leader-target decorator's slot was changed after us; left in place (it passes "
+                      L"through)");
+    }
     if (g_leaderRead.IsInstalled() && !g_leaderRead.Restore())
     {
         platform::Log(L"Moogle rider: the rider test's leader read was changed after us; left in place (it passes "
