@@ -22,6 +22,7 @@
 #include "platform/verified_code.h"
 #include "platform/vtable_entry.h"
 #include "players/actor_fields.h"
+#include "players/describe.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
 #include "rides/chocobo_ride.h"
@@ -58,6 +59,7 @@ HandleClearFn         g_handleClear      = nullptr;  // null: the seats' field-a
 LeaderTestFn          g_isPlayerCore     = nullptr;  // IsUCPC_Core(character), for the ride logging only
 LeaderTestFn          g_isRiddenVehicle  = nullptr;  // IsActiveRiddenVehicle(character), for the ride logging only
 std::uintptr_t        g_moveStateVTable  = 0;
+std::uintptr_t        g_caitSithVTable   = 0;  // 0 when its fact did not resolve: Cait Sith's state is not ticked
 
 // Game thread only, by seat (index 0, player 1's, unused): set once the engine raised an exception inside the seat's
 // member's tick.
@@ -257,18 +259,63 @@ void TickInScopes(int seat, void* controller, void* member, void* state, int typ
     rides::wheelie_ride::AfterMemberTick(controller, member);  // a Wheelie walk-in the tick answered yes to: boarded here
 }
 
-/// The member's move state, if the member is the seat's possessed character (by `controller`) and the
-/// tick's unchecked reads hold (the controller's leader-action component).
-void* MoveStateToTick(void* controller, void* member) noexcept
+/// Why `member`'s move state cannot be ticked for the seat's `controller`, or null when it can: it is of a known class
+/// (the base state, or Cait Sith's), the member is the seat's possessed character and the tick's unchecked reads hold
+/// (the controller's leader-action component).
+const wchar_t* MoveStateRefusal(void* controller, void* member, void* state) noexcept
 {
-    void* state = players::actor_fields::MoveState(member);
-    if (VTableOf(state) != g_moveStateVTable || players::actor_fields::MoveStateCharacter(state) != member ||
-        players::actor_fields::Controller(member) != controller ||
-        players::actor_fields::LeaderActions(controller) == nullptr)
+    const std::uintptr_t vtable = VTableOf(state);
+    if (vtable != g_moveStateVTable && (g_caitSithVTable == 0 || vtable != g_caitSithVTable))
     {
-        return nullptr;
+        return L"its move state is of a class the tick does not know";
     }
-    return state;
+    if (players::actor_fields::MoveStateCharacter(state) != member)
+    {
+        return L"its move state names another character";
+    }
+    if (players::actor_fields::Controller(member) != controller)
+    {
+        return L"another controller holds it";
+    }
+    if (players::actor_fields::LeaderActions(controller) == nullptr)
+    {
+        return L"the controller has no leader-action component";
+    }
+    return nullptr;
+}
+
+/// The refusal last said for a seat: its member (compared only) and its reason.
+struct RefusalSaid
+{
+    const void*    member = nullptr;
+    const wchar_t* reason = nullptr;
+};
+/// Each seat's, so each member's refusal is said once per reason (Debug). Game thread.
+std::array<RefusalSaid, players::kMaxPlayers> g_refusalSaid{};
+
+/// The member's move state when it can be ticked (MoveStateRefusal), else null, its refusal said once per member and
+/// reason.
+void* MoveStateToTick(int seat, void* controller, void* member) noexcept
+{
+    void*          state  = players::actor_fields::MoveState(member);
+    const wchar_t* reason = MoveStateRefusal(controller, member, state);
+    if (reason == nullptr)
+    {
+        return state;
+    }
+    if (RefusalSaid& said = g_refusalSaid[static_cast<std::size_t>(seat)]; said.member != member || said.reason != reason)
+    {
+        said = {member, reason};
+        try
+        {
+            platform::LogDebug(L"member movement: {}'s {} is not ticked: {} (move state vtable {:#x})",
+                               players::SeatName(seat), players::NameOf(member), reason, VTableOf(state));
+        }
+        catch (...)
+        {
+        }
+    }
+    return nullptr;
 }
 
 }  // namespace
@@ -285,6 +332,13 @@ bool Install(const platform::GameImage& image) noexcept
     }
     g_tickForCharacter = reinterpret_cast<TickForCharacterFn>(*tick);
     g_moveStateVTable  = *vtable;
+    const auto caitSith = image.Rebase(facts::kCaitSithMoveStateVTable);
+    g_caitSithVTable    = caitSith ? *caitSith : 0;
+    if (!caitSith)
+    {
+        platform::Log(L"member movement: Cait Sith's move-state class is not known in this build; a player 2's or 3's "
+                      L"Cait Sith will not move");
+    }
     const auto core    = platform::FindFunction(image, facts::kIsPlayerCore);
     g_isPlayerCore     = core ? reinterpret_cast<LeaderTestFn>(*core) : nullptr;
     const auto ridden  = platform::FindFunction(image, facts::kIsActiveRiddenVehicle);
@@ -336,7 +390,7 @@ void Tick(int seat, void* controller, void* member) noexcept
         counters.Pass();  // the game's field ticker is idle (a menu, an event), or ran the member itself
         return;
     }
-    void*     state = MoveStateToTick(controller, member);
+    void*     state = MoveStateToTick(seat, controller, member);
     const int type  = MemberType(member);
     if (state == nullptr || type == kNoType)
     {

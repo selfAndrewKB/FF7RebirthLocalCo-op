@@ -21,8 +21,12 @@ namespace lss::facts {
 using platform::FunctionFact;
 using platform::SlotFact;
 
-// The class
-inline constexpr std::uintptr_t kMoveStateVTable           = 0x145B51B60;  // every party member's move state
+// The classes: each character's move-state factory (character vtable +0xA98) builds one. The player character's
+// (vtbl_EndPlayerCharacter, factory 0x1410DF6AC) builds the base state, every party member's but Cait Sith's; Cait
+// Sith's character (0x14565F348, factory 0x1414E8ED0) builds his own subclass, which overrides the tick, the input
+// update and most other slots and keeps the base's fields.
+inline constexpr std::uintptr_t kMoveStateVTable           = 0x145B51B60;
+inline constexpr std::uintptr_t kCaitSithMoveStateVTable   = 0x1456744C0;
 
 // Fields
 inline constexpr std::uint32_t kMoveStateCharacter = 0x8;
@@ -79,7 +83,7 @@ inline constexpr std::uint8_t kMoveStateTickBytes[] = {
     0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
     0x5C, 0xA6, 0xFF, 0xFE, 0x48, 0x2B, 0xE0, 0x48, 0x8B, 0xF9, 0xE8, 0x95};
 inline constexpr SlotFact kMoveStateTick{
-    L"the player move state's Tick slot (11)", 0x145674518,
+    L"Cait Sith's move state's Tick slot (11)", 0x145674518,
     {L"PlayerMoveState::Tick", 0x143171514, kMoveStateTickBytes}};
 inline constexpr std::uint8_t kMoveStateTickInputBytes[] = {
     0x48, 0x89, 0x5C, 0x24, 0x18, 0xC5, 0xFA, 0x11, 0x4C, 0x24, 0x10, 0x55,
