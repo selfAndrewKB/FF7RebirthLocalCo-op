@@ -129,10 +129,11 @@ constexpr AdmittedClass kAdmitted[] = {
     {L"chocobo slider", facts::kChocoboSliderVTable, 0x760, facts::kChocoboSliderUnregister, false, false, {0x740, 0x738}, true},
     // The grappling gun's points and the hook ropes (research/RE-hooks-for-seats.md): the shared register, an
     // unregister reading only the leader; the rest of their levers in traversal/hooks, delivered only while those are
-    // placed (a delivery without them would put the actor's one point under two players' notifies).
+    // placed (a delivery without them would put the actor's one point under two players' notifies). The story ropes stay
+    // player 1's (traversal/rope_rules.h).
     {L"hookshot", facts::kHookShotVTable, 0, 0, false, false, {0x730, 0x728}, false, nullptr, &traversal::hooks::GunReady},
     {L"hook rope", facts::kHookRopeVTable, 0, 0, false, false, {0x730, 0x728}, false, &traversal::hooks::NoteRope,
-     &traversal::hooks::RopeReady},
+     &traversal::hooks::RopeReady, &traversal::hooks::AdmitsRope},
     // The switches (research/RE-further-player-levers.md): the shared register, an unregister override reading only the
     // leader; the listed switches only (world/lever_rules.h), the rest of their levers in world/levers.
     {L"switch", facts::kSwitchAccessVTable, 0, facts::kSwitchAccessUnregister, false, false, {0x730, 0x728}, false,

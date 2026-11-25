@@ -83,6 +83,10 @@ bool RopeReady() noexcept;
 /// A delivered rope's actor (its first tag is its point's key): the seat's pass admits that point from here on.
 void NoteRope(const void* actor) noexcept;
 
+/// Whether players 2 and 3 may swing on the rope `actor`: not a story rope (traversal/rope_rules.h), by its name or its
+/// point's key. Game thread.
+bool AdmitsRope(const void* actor) noexcept;
+
 /// Whether a field-action point is a gun point (by `preset`), a noted rope's (by `key`), or the rope's landing point
 /// while a seat owns it: the seat's pass leaves it open (each player's view of the landing point: LandingPointViewFor).
 /// Game thread (the landing point's sighting is noted for AfterLandingScan).

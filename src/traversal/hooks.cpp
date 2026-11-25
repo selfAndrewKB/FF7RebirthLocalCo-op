@@ -26,6 +26,7 @@
 #include "scopes/leader_scope.h"
 #include "scopes/primary_controller.h"
 #include "session/party_member.h"
+#include "traversal/rope_rules.h"
 #include "traversal/traversal_shared.h"
 
 #include <array>
@@ -1276,6 +1277,23 @@ void NoteRope(const void* actor) noexcept
     catch (...)
     {
     }
+}
+
+bool AdmitsRope(const void* actor) noexcept
+{
+    if (actor == nullptr)
+    {
+        return false;
+    }
+    try
+    {
+        return rope_rules::AdmittedRope(players::NameOf(actor),
+                                        players::unreal::NameText(players::actor_fields::FirstTag(actor)));
+    }
+    catch (...)
+    {
+    }
+    return false;
 }
 
 bool AdmitsPoint(std::uint64_t key, std::uint64_t preset) noexcept
