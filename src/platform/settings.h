@@ -352,8 +352,9 @@ inline constexpr Option kResponsivenessThree{  // camera/seat_responsiveness
     false, L"Responsiveness (Player 3)", kResponsivenessWords,
     L"Set camera responsiveness for Player 3. The higher the number, the more responsive the camera will be.",
     false, true};
-// The bug report (platform/bug_report): a row of the Co-op page's own that saves one at a press (menu/coop_page); its value
-// column stays empty, as a button's, and its second name shows only in the list a press would open without that.
+// The bug report (platform/bug_report): the one row of the Co-op page's Support category, which shows as a "Save Bug
+// Report" button: a press of the category, or of its row, saves one (menu/coop_page). The row's value column stays
+// empty, as a button's; its second name shows only in the list a press opens if the row press is not followed.
 inline constexpr std::array<const wchar_t*, 2> kBugReportWords{L"ready", L"save"};
 inline constexpr std::array<const wchar_t*, 2> kBugReportLabels{L"", L"Save Now"};
 inline constexpr Option kBugReport{  // platform/bug_report

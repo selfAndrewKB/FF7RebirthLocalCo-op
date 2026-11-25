@@ -162,6 +162,7 @@ inline constexpr const wchar_t* kOptionsClassPath =
     L"/Game/Menu/Resident/MainMenu/MainMenu_OptionsTop2.MainMenu_OptionsTop2_C";
 
 inline constexpr std::uint32_t kOptionsState          = 0x3C8;  // u8
+inline constexpr std::uint8_t  kOptionsStateCategories = 1;  // the category list showing (as Open leaves it)
 inline constexpr std::uint8_t  kOptionsStateList      = 2;  // a category's rows listed: the one state a row press acts in
 inline constexpr std::uint8_t  kOptionsStateClosing   = 8;
 inline constexpr std::uint8_t  kOptionsStateRangeEdit = 5;
@@ -246,6 +247,16 @@ inline constexpr std::uint8_t kUiSoundByNameBytes[] = {0x40, 0x53, 0xB8, 0x20, 0
                                                        0x5C, 0x55, 0xFF, 0x00, 0x48, 0x2B, 0xE0, 0x48,
                                                        0x8B, 0xD9, 0xE8, 0x11, 0x00, 0x00, 0x00, 0x48};
 inline constexpr FunctionFact kUiSoundByName{L"EndUI_PlayUISoundByName", 0x141176618, kUiSoundByNameBytes};
+
+/// The category list's press, UEndMainOptionsMenu::OnCategoryListPressedItem(page, index into the order, flag): it opens
+/// the category's rows (state 2) whatever the state. Reached only through a wrapper that sets the flag and tail-jumps to
+/// it (its jmp rel32 inside one block); the exec thunk's call of that wrapper crosses a block.
+inline constexpr std::uint8_t kOptionsCategoryPressBytes[] = {0x44, 0x88, 0x44, 0x24, 0x18, 0x48, 0x89, 0x4C,
+                                                              0x24, 0x08, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54,
+                                                              0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D};
+inline constexpr FunctionFact   kOptionsCategoryPress{L"UEndMainOptionsMenu_OnCategoryListPressedItem", 0x1410BB30C,
+                                                     kOptionsCategoryPressBytes};
+inline constexpr std::uintptr_t kOptionsCategoryPressJump = 0x1427DC594;
 
 /// The page's construct (void(page)), a slot of MainMenu_OptionsTop2_C's vtable (+0x328; research/
 /// RE-camera-responsiveness-per-player.md): it fills _OptionItems from the Blueprint's defaults; in Camera & Controls

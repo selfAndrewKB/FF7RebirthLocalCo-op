@@ -49,6 +49,7 @@ using platform::SourceString;
 using GetValueFn   = std::int32_t (*)(void* page, std::uint8_t key, std::int32_t row);
 using SetValueFn   = void* (*)(void* page, std::uint8_t category, std::int32_t value);
 using PressFn      = void (*)(void* page, std::int32_t row);
+using CategoryFn   = std::uint64_t (*)(void* page, std::int32_t index, std::uint8_t flag);
 using SoundFn      = void (*)(const std::uint64_t* name);
 using CreateFn     = void* (*)(void* world, void* cls, std::uint8_t inGame);
 using AddToRootFn  = bool (*)(void* widget, std::int32_t zOrder);
@@ -95,6 +96,7 @@ struct Game
 Game                         g;
 platform::EntryRedirect      g_getValue, g_setValue, g_reset;
 platform::CallRedirect       g_press;            // the row press: an action row runs at once
+platform::CallRedirect       g_categoryPress;    // the category press: a category of one action runs it at once
 SoundFn                      g_sound = nullptr;  // the game's UI sound by name, for an action row's press
 platform::VTableEntry        g_construct;
 std::vector<rules::Category> g_page;      // the page's categories and rows
@@ -345,19 +347,24 @@ void* SetValue(void* page, std::uint8_t category, std::int32_t value)
     return page;
 }
 
-/// An Options screen's current category key (the order's entry at the category index), or nothing.
-std::optional<std::uint8_t> CategoryKeyOf(void* page) noexcept
+/// An Options screen's category key at `index` in its order, or nothing.
+std::optional<std::uint8_t> KeyAt(void* page, std::int32_t index) noexcept
 {
-    std::int32_t index = -1;
     GameArray    order;
-    std::uint8_t key   = 0;
-    if (platform::Read(At(page, facts::kOptionsCategoryIndex), index) && platform::Read(At(page, facts::kOptionsOrder), order) &&
-        order.data != nullptr && index >= 0 && index < order.num &&
+    std::uint8_t key = 0;
+    if (platform::Read(At(page, facts::kOptionsOrder), order) && order.data != nullptr && index >= 0 && index < order.num &&
         platform::Read(static_cast<const std::uint8_t*>(order.data) + index, key))
     {
         return key;
     }
     return std::nullopt;
+}
+
+/// An Options screen's current category key (the order's entry at the category index), or nothing.
+std::optional<std::uint8_t> CategoryKeyOf(void* page) noexcept
+{
+    std::int32_t index = -1;
+    return platform::Read(At(page, facts::kOptionsCategoryIndex), index) ? KeyAt(page, index) : std::nullopt;
 }
 
 /// A game screen's current category is Camera & Controls (where its rows of the mod's are).
@@ -366,9 +373,29 @@ bool OnCameraCategory(void* page) noexcept
     return !g_gameRows.empty() && !IsPage(page) && CategoryKeyOf(page) == facts::kOptionsCameraKey;
 }
 
+/// The action option a mod row or category is, or nothing: `option` must be one (settings::Option::action).
+std::optional<std::size_t> ActionOf(std::optional<int> option) noexcept
+{
+    return option && settings::kOptions[static_cast<std::size_t>(*option)]->action
+               ? std::optional<std::size_t>(static_cast<std::size_t>(*option))
+               : std::nullopt;
+}
+
+/// A press of an action: the game's confirm sound, then its second word queued for its command as a commit is. Nothing
+/// it does throws, so a caller that ran it never also runs the game's press.
+void RunAction(std::size_t i, const wchar_t* where) noexcept
+{
+    const settings::Option& action = *settings::kOptions[i];
+    if (const std::uint64_t ok = players::unreal::NameValue(L"UI002_OK"); g_sound != nullptr && ok != 0)
+    {
+        platform::CallGuarded(g_sound, &ok);  // optional: a fault leaves the press silent
+    }
+    g_queued[i] = rules::ShownOf(action, action.words[1]);
+    platform::LogDebug(L"Co-op page: {} pressed ({}): {} on the next tick", action.label, where, action.words[1]);
+}
+
 /// The options list's row press. On the mod's open page with a category's rows listed (the one state the game's press
-/// acts in), an action row (settings::Option::action) runs at one press: the game's confirm sound, then its second word
-/// queued for its command as a commit is, with no pull-down opened. Every other row, and every other state, is the
+/// acts in), an action row runs at one press, with no pull-down opened. Every other row, and every other state, is the
 /// game's.
 void Press(void* page, std::int32_t row)
 {
@@ -378,18 +405,10 @@ void Press(void* page, std::int32_t row)
         std::uint8_t state  = 0;
         const bool   listed = g_open && IsPage(page) && platform::Read(At(page, facts::kOptionsState), state) &&
                             state == facts::kOptionsStateList;
-        const auto key    = listed ? CategoryKeyOf(page) : std::nullopt;
-        const auto option = key ? OptionAtRow(page, *key, row) : std::nullopt;
-        if (option && settings::kOptions[static_cast<std::size_t>(*option)]->action)
+        const auto key = listed ? CategoryKeyOf(page) : std::nullopt;
+        if (const auto action = ActionOf(key ? OptionAtRow(page, *key, row) : std::nullopt))
         {
-            const auto              i      = static_cast<std::size_t>(*option);
-            const settings::Option& action = *settings::kOptions[i];
-            if (const std::uint64_t ok = players::unreal::NameValue(L"UI002_OK"); g_sound != nullptr && ok != 0)
-            {
-                platform::CallGuarded(g_sound, &ok);  // optional: a fault leaves the press silent
-            }
-            g_queued[i] = rules::ShownOf(action, action.words[1]);
-            platform::LogDebug(L"Co-op page: {} pressed: {} on the next tick", action.label, action.words[1]);
+            RunAction(*action, L"its row");
             return;
         }
     }
@@ -398,6 +417,34 @@ void Press(void* page, std::int32_t row)
         platform::LogWarning(L"Co-op page: a row press raised an exception; the game's press runs");
     }
     original(page, row);
+}
+
+/// The category list's press. On the mod's open page with its category list showing, a category whose one row is an
+/// action is that action's button: it runs at one press and the category does not open. Every other category, and
+/// every other state, is the game's.
+std::uint64_t CategoryPress(void* page, std::int32_t index, std::uint8_t flag)
+{
+    const auto original = reinterpret_cast<CategoryFn>(g_categoryPress.Original());
+    try
+    {
+        std::uint8_t state = 0;
+        const bool   shown = g_open && IsPage(page) && platform::Read(At(page, facts::kOptionsState), state) &&
+                           state == facts::kOptionsStateCategories;
+        const auto   key   = shown ? KeyAt(page, index) : std::nullopt;
+        void* const  infos = key ? InfosOf(page, *key) : nullptr;
+        GameArray    rows;
+        const bool   alone = infos != nullptr && platform::Read(At(infos, facts::kOptionInfosRows), rows) && rows.num == 1;
+        if (const auto action = ActionOf(alone ? OptionAtRow(page, *key, 0) : std::nullopt))
+        {
+            RunAction(*action, L"its category");
+            return 0;
+        }
+    }
+    catch (...)
+    {
+        platform::LogWarning(L"Co-op page: a category press raised an exception; the game's press runs");
+    }
+    return original(page, index, flag);
 }
 
 using ResetFn = std::uint64_t (*)(void* page, std::uint64_t a2, std::uint64_t a3);
@@ -939,6 +986,14 @@ bool Place(const platform::GameImage& image) noexcept
             platform::LogWarning(L"Co-op page: the row press could not be followed; an action row opens its list (its "
                                  L"second value runs it)");
         }
+        const auto category = platform::FindFunction(image, facts::kOptionsCategoryPress);
+        const auto jump     = image.Rebase(facts::kOptionsCategoryPressJump, 5);
+        if (!category || !jump ||
+            !g_categoryPress.InstallTailJump(*jump, *category, reinterpret_cast<std::uintptr_t>(&CategoryPress)))
+        {
+            platform::LogWarning(L"Co-op page: the category press could not be followed; an action's category opens to "
+                                 L"its one row, which a press runs");
+        }
     }
     // The game screen's rows: their own (without the construct's slot they are not added; the settings file and the
     // console still set them). Not on 1.004 (its facts are not read).
@@ -960,6 +1015,7 @@ bool Place(const platform::GameImage& image) noexcept
 void Unplace() noexcept
 {
     g_construct.Restore();
+    g_categoryPress.Restore();
     g_press.Restore();
     g_reset.Restore();
     g_setValue.Restore();
