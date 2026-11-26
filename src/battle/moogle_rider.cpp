@@ -3,6 +3,7 @@
 #include "battle/equal_targeting.h"
 #include "facts/party.h"
 #include "platform/call_redirect.h"
+#include "platform/every.h"
 #include "platform/guarded.h"
 #include "platform/image.h"
 #include "platform/log.h"
@@ -18,6 +19,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -176,18 +178,34 @@ bool AnyMoogle() noexcept
     return false;
 }
 
+/// An on-foot asker's calls while a seat's Moogle is out, for the status line: those whose asking AI's pawn was found,
+/// and those whose pawn is a seat's Moogle. Any thread.
+struct AskCounts
+{
+    std::atomic<std::uint32_t> calls{0}, pawns{0}, moogles{0};
+};
+AskCounts       g_ruleAsks, g_decoratorAsks;
+platform::Every g_status{std::chrono::seconds(10)};  // game thread
+
 /// The seat's Cait Sith whose Moogle the controller at `field` bytes into `object` drives, else null; nothing is read
 /// while no seat has a Moogle out. Any thread.
-const void* MoogleOwner(const void* object, std::uint32_t field) noexcept
+const void* MoogleOwner(const void* object, std::uint32_t field, AskCounts& counts) noexcept
 {
     if (object == nullptr || !g_on.load(std::memory_order_acquire) || !AnyMoogle())
     {
         return nullptr;
     }
+    counts.calls.fetch_add(1, std::memory_order_relaxed);
     const void* const controller = ReadPointer(object, field);
-    return controller != nullptr
-               ? players::cait_sith::SeatMoogleOwner(players::weak_object::ObjectIn(controller, facts::kAiControllerPawn))
-               : nullptr;
+    const void* const pawn = controller != nullptr ? players::weak_object::ObjectIn(controller, facts::kAiControllerPawn) : nullptr;
+    if (pawn == nullptr)
+    {
+        return nullptr;
+    }
+    counts.pawns.fetch_add(1, std::memory_order_relaxed);
+    const void* const owner = players::cait_sith::SeatMoogleOwner(pawn);
+    counts.moogles.fetch_add(owner != nullptr ? 1 : 0, std::memory_order_relaxed);
+    return owner;
 }
 
 /// The leader read inside "the leader's target": while this thread asks for a seat's Moogle, its Cait Sith (the
@@ -203,7 +221,7 @@ void* LeaderTargetRead() noexcept
 std::uint8_t TargetRule(void* selector, void* a2, void* a3, void* a4, int a5) noexcept
 {
     const auto        original = reinterpret_cast<TargetRuleFn>(g_targetRule.Original());
-    const void* const owner    = MoogleOwner(selector, facts::kTargetSelectorController);
+    const void* const owner    = MoogleOwner(selector, facts::kTargetSelectorController, g_ruleAsks);
     if (owner == nullptr)
     {
         return original(selector, a2, a3, a4, a5);
@@ -215,7 +233,7 @@ std::uint8_t TargetRule(void* selector, void* a2, void* a3, void* a4, int a5) no
 bool TargetDecorator(void* decorator, void* treeComponent, void* nodeMemory) noexcept
 {
     const auto        original = reinterpret_cast<DecoratorFn>(g_leaderTargetDeco.Original());
-    const void* const owner    = MoogleOwner(treeComponent, facts::kTreeComponentController);
+    const void* const owner    = MoogleOwner(treeComponent, facts::kTreeComponentController, g_decoratorAsks);
     if (owner == nullptr)
     {
         return original(decorator, treeComponent, nodeMemory);
@@ -289,6 +307,26 @@ bool Install(const platform::GameImage& image) noexcept
                   L"ridden mode");
     InstallLeaderTarget(image);
     return true;
+}
+
+void StatusTick() noexcept
+{
+    if (!g_on.load(std::memory_order_acquire) || !platform::Enabled(platform::Level::Debug) ||
+        !g_status.Due(platform::Every::Clock::now()))
+    {
+        return;
+    }
+    const std::uint32_t ruleCalls = platform::Take(g_ruleAsks.calls), rulePawns = platform::Take(g_ruleAsks.pawns),
+                        ruleMoogles = platform::Take(g_ruleAsks.moogles);
+    const std::uint32_t decoCalls = platform::Take(g_decoratorAsks.calls), decoPawns = platform::Take(g_decoratorAsks.pawns),
+                        decoMoogles = platform::Take(g_decoratorAsks.moogles);
+    if (AnyMoogle() || ruleCalls != 0 || decoCalls != 0)
+    {
+        platform::LogDebug(L"Moogle rider (10 s): on foot, while a seat's Moogle is out: target rule tries {} (asking AI's "
+                           L"pawn found {}, a seat's Moogle {}); leader-target decorator checks {} (pawn found {}, a seat's "
+                           L"Moogle {})",
+                           ruleCalls, rulePawns, ruleMoogles, decoCalls, decoPawns, decoMoogles);
+    }
 }
 
 void Remove() noexcept

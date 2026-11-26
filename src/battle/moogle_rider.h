@@ -20,7 +20,9 @@
 // attack when the target changes). Every other AI ally keeps following player 1, as in single player.
 // Nothing is written to game state; every other rider, and player 1's, gets the game's answers. Any thread (the
 // Moogle's AI may think on a worker): the seats' members, Moogles and types are read from their per-frame copies.
-// Logged: the install (Info), each seat's first answer of each kind with its thread (Debug).
+// Logged: the install (Info), each seat's first answer of each kind with its thread (Debug), and every 10 s while a
+// seat's Moogle is out the on-foot askers' calls: how many found their AI's pawn and how many were a seat's Moogle
+// (Debug), so a Moogle whose AI never asks shows.
 
 namespace lss::platform {
 class GameImage;
@@ -32,6 +34,9 @@ namespace lss::battle::moogle_rider {
 /// slot, battle/equal_targeting and players/weak_object. One call crosses a block, so the levers are placed from this
 /// thread before any world exists.
 bool Install(const platform::GameImage& image) noexcept;
+
+/// Game thread, once per engine tick: the on-foot askers' status line (Debug).
+void StatusTick() noexcept;
 
 void Remove() noexcept;
 

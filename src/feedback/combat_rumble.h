@@ -24,6 +24,10 @@
 // Per seat (players/seats.h): a hit or a notify is the seat's whose member (or, for a notify, whose controller's pawn)
 // it involves; it runs in that seat's leader view and primary scope, and the hit's camera and fallback calls follow the
 // seat the gate passed for (one hit seat at a time). The counts are kept per seat.
+//
+// Cait Sith's Moogle counts as its Cait Sith: the gate passes a Moogle's hit when its owner is the player and it is
+// ridden or its component's own flag (+0x400) is set (research/RE-cait-sith-seat.md, the Moogle's hits), so player 1's
+// Moogle rumbles player 1's pad. A seat's Moogle's hits and its mesh's notifies are that seat's, in its leader view.
 
 namespace lss::platform {
 class GameImage;

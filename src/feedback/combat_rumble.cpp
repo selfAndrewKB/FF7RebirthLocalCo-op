@@ -14,6 +14,7 @@
 #include "platform/verified_code.h"
 #include "platform/vtable_entry.h"
 #include "players/actor_fields.h"
+#include "players/cait_sith.h"
 #include "players/describe.h"
 #include "players/generation.h"
 #include "players/object_fields.h"
@@ -184,9 +185,15 @@ bool Ready() noexcept
     return players::generation::OnGameThread() && players::generation::AnyActive();
 }
 
-/// The built active seat whose member, or (with `pawns`) whose controller's pawn, is `actor`, or 0.
+/// The built active seat whose member, its member's Moogle, or (with `pawns`) whose controller's pawn, is `actor`, or
+/// 0. The game's gate and notifies answer a Moogle for its Cait Sith (IsUCPC_Core of its owner), so its hits and its
+/// mesh's notifies are its Cait Sith's player's.
 int SeatOfCharacter(const void* actor, bool pawns) noexcept
 {
+    if (const void* const rider = players::cait_sith::SeatMoogleOwner(actor); rider != nullptr)
+    {
+        actor = rider;
+    }
     for (int seat = 1; actor != nullptr && seat <= players::kSeatsBuilt; ++seat)
     {
         if (!players::generation::Active(seat))
@@ -442,8 +449,9 @@ public:
                 platform::LogDebug(L"combat rumble: frame {}: {} {} on {}'s mesh: {}",
                                    platform::frame_watch::FrameIndex(), kNotifies[index_].what,
                                    kPhaseText[static_cast<int>(phase)],
-                                   owner_ == players::generation::MemberOf(seat_) ? std::format(L"{}'s member", name)
-                                                                         : std::format(L"{}'s ridden pawn", name),
+                                   owner_ == players::generation::MemberOf(seat_)        ? std::format(L"{}'s member", name)
+                                   : players::cait_sith::SeatMoogleOwner(owner_) != nullptr ? std::format(L"{}'s Moogle", name)
+                                                                                         : std::format(L"{}'s ridden pawn", name),
                                    calls != 0 ? std::format(L"on {}'s controller (its first-controller call answered "
                                                             L"PC{})",
                                                             name, seat_ + 1)

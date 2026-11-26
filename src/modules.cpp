@@ -551,6 +551,7 @@ void TickBeforeSession() noexcept
     feedback::traversal_rumble::Tick();      // each seat's list made at join (dropped if it left another way)
     battle::equal_targeting::Tick();      // every player's types for the Condition selects (no leader scope held)
     battle::target_coin::Tick();          // the blueprint natives' swaps once reflection is up; the summary
+    battle::moogle_rider::StatusTick();   // the on-foot Moogle askers' status line (Debug)
     battle::enemy_leader::Tick();         // whom enemies follow while player 1's character is down (after the types)
     feedback::seat_ffb_managers::Tick();      // each seat's component on its own manager, after its BeginPlay
     // the controller listener slot; each seat's listener on the column showing its own view (the last
