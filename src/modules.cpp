@@ -1,6 +1,7 @@
 #include "modules.h"
 
 #include "battle/action_locks.h"
+#include "battle/atb_watch.h"
 #include "battle/battle_camera.h"
 #include "battle/battle_rates.h"
 #include "battle/battle_warps.h"
@@ -393,6 +394,7 @@ constexpr std::array kModules{
     Module{Call<&battle::moogle_rider::Install>, &battle::moogle_rider::Remove},
     // Debug lines on Lucky Slots' reels (their focus push and pop) and on the Moogle's dodge steps (the lock they read)
     Module{Call<&battle::moogle_watch::Install>, &battle::moogle_watch::Remove},
+    Module{Call<&battle::atb_watch::Install>, &battle::atb_watch::Remove},
     // each enemy aims at one of the players, a coin per action
     Module{Call<&battle::target_coin::Install>, &battle::target_coin::Remove},
     // lock groups (Stun Ray) prefer one of the players by each pick's coin
@@ -552,6 +554,7 @@ void TickBeforeSession() noexcept
     battle::equal_targeting::Tick();      // every player's types for the Condition selects (no leader scope held)
     battle::target_coin::Tick();          // the blueprint natives' swaps once reflection is up; the summary
     battle::moogle_rider::StatusTick();   // the on-foot Moogle askers' status line (Debug)
+    battle::atb_watch::Tick();            // each player's member's ATB: a stall at Info, the summary (Debug)
     battle::enemy_leader::Tick();         // whom enemies follow while player 1's character is down (after the types)
     feedback::seat_ffb_managers::Tick();      // each seat's component on its own manager, after its BeginPlay
     // the controller listener slot; each seat's listener on the column showing its own view (the last

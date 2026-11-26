@@ -29,9 +29,7 @@ namespace {
 
 // Facts read from the database (research/RE-p2-party-switch.md; this build).
 // The two component getters the switch asks per member, and their calls in the cycle and CanSwitch.
-constexpr std::uint8_t kPlayerComponentBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8, 0xA0, 0x95, 0x7B, 0x01};
-constexpr platform::FunctionFact kPlayerComponent{L"EndCharacter_GetBattlePlayerControllerComponent", 0x1409B25D4,
-                                                  kPlayerComponentBytes};
+constexpr auto& kPlayerComponent = facts::kBattlePlayerComponentOf;
 using facts::kAiControllerComponent;
 constexpr std::uintptr_t kCycleCall     = 0x140F8A52C;  // in BattleLeader_CycleSwitch: rcx = the candidate
 constexpr std::uintptr_t kCanSwitchCall = 0x140F8A83A;  // in CanSwitch: rcx = the member counted

@@ -188,6 +188,7 @@ add_library(LocalSplitScreen SHARED
     src/battle/battle_warps.cpp
     src/battle/equal_targeting.cpp
     src/battle/moogle_rider.cpp
+    src/battle/atb_watch.cpp
     src/battle/moogle_watch.cpp
     src/battle/player_hits.cpp
     src/battle/leader_reads.cpp

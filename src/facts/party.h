@@ -383,4 +383,28 @@ inline constexpr std::uint8_t kIsInBattleBytes[] = {
     0x03, 0x00, 0x00, 0x75, 0x2A, 0x48, 0x8B, 0x05, 0x90, 0x18, 0x60, 0x08};
 inline constexpr FunctionFact kIsInBattle{L"UEndBattleAPI::IsInBattle", 0x140930D10, kIsInBattleBytes};
 
+/// A party member's ATB (research/RE-cait-sith-atb.md). The game's getter of a character's battle-player component
+/// (its control holder's vt+0x38, then a type test; null for anyone without one); the component's ATB status object
+/// at +0x60, whose vt+0x18 returns the current value and vt+0x28 the maximum (floats); the component's battle flag
+/// (u8, gains refused while clear) and its freeze byte (u8, gains refused while set unless forced or a spend). Every gain goes through one slot, AddATB(component, float amount, u8, u8 force); the time gain's call
+/// returns to kAtbTimeGainReturn.
+inline constexpr std::uint8_t   kBattlePlayerComponentOfBytes[] = {0x40, 0x53, 0xB8, 0x20, 0x00, 0x00, 0x00, 0xE8,
+                                                                   0xA0, 0x95, 0x7B, 0x01, 0x48, 0x2B, 0xE0, 0x48};
+inline constexpr FunctionFact   kBattlePlayerComponentOf{L"EndCharacter_GetBattlePlayerControllerComponent", 0x1409B25D4,
+                                                       kBattlePlayerComponentOfBytes};
+inline constexpr std::uint32_t  kAtbStatus             = 0x60;
+inline constexpr std::uint32_t  kAtbStatusValueSlot    = 0x18;
+inline constexpr std::uint32_t  kAtbStatusMaxSlot      = 0x28;
+inline constexpr std::uint32_t  kAtbBattleFlag         = 0x68;
+inline constexpr std::uint32_t  kAtbFreeze             = 0x288;
+inline constexpr std::uint8_t   kAddAtbBytes[]         = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74,
+                                                          0x24, 0x18, 0x48, 0x89, 0x7C, 0x24, 0x20, 0x55};
+inline constexpr SlotFact       kAddAtb{L"the battle-player component's AddATB slot (+0x460)", 0x145611BA0,
+                                        {L"BattlePlayerComp_Vt460_AddATB", 0x14088A20C, kAddAtbBytes}};
+inline constexpr std::uintptr_t kAtbTimeGainReturn     = 0x14088992C;
+/// The game state's two on/off counts of DisableUpdateBattleParameter ([[g_EndGameRoot]+0x170]+..., i32 each): while
+/// either is non-zero no member's ATB rises with time.
+inline constexpr std::uint32_t  kAtbFreezeCountA       = 0x1A12394;
+inline constexpr std::uint32_t  kAtbFreezeCountB       = 0x1A12644;
+
 }  // namespace lss::facts
