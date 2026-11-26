@@ -1,12 +1,10 @@
 #include "hud/lead_mark.h"
 
-#include <Unreal/NameTypes.hpp>
-
 #include "facts/hud.h"
 #include "hud/minimap/column_area_icons.h"
 #include "hud/minimap/minimap.h"
-#include "hud/passes/menu_buffers.h"
 #include "hud/widget_visibility.h"
+#include "platform/engine_name.h"
 #include "platform/game_array.h"
 #include "platform/guarded.h"
 #include "platform/image.h"
@@ -80,18 +78,6 @@ bool                              g_installed = false;
 AddIconFn                         g_add       = nullptr;
 RemoveIconFn                      g_remove    = nullptr;
 
-/// The FName of `text`, made if new, packed as the game passes it (comparison index low, number high); a free function
-/// so a fault is caught by the guard.
-void MakeName(const wchar_t* text, std::uint64_t* out) noexcept
-try
-{
-    *out = EngineNameValue(text, RC::Unreal::FNAME_Add);
-}
-catch (...)
-{
-    *out = 0;
-}
-
 bool KeyOf(int seat, Seat& s) noexcept
 {
     if (s.key != 0 || s.keyFailed)
@@ -99,9 +85,9 @@ bool KeyOf(int seat, Seat& s) noexcept
         return s.key != 0;
     }
     const std::wstring text = std::format(L"LSS_LeadMark_{}", seat);
-    if (!platform::CallGuarded(&MakeName, text.c_str(), &s.key) || s.key == 0)
+    s.key = platform::MakeName(text.c_str());
+    if (s.key == 0)
     {
-        s.key       = 0;
         s.keyFailed = true;
         platform::Log(L"lead mark: the name {} could not be made; {}'s kept walks get no marker", text, SeatName(seat));
         return false;

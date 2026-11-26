@@ -4,12 +4,8 @@
 // slot (hud/passes/column_hud_images.h: the overlay's pool 2; hud/minimap/minimap.h: the minimap's pool 0). Built as
 // FEndMenuRenderer's ctor builds each pool's (research/RE-p2-hud-second-image.md, RE-p2-own-minimap.md): a 0x20-byte
 // FRenderResource with the pool's own vtable, not listed yet, the ctor's word and the capacity (facts/hud.h's layout),
-// then queued for initialisation on the render thread. The SRM slot is a zeroed 0x20-byte block. Also the FName value helper both
-// use for entry names. Game thread, except that the render thread initialises the buffers.
-
-#define RC_UNREAL_DISABLE_PROPERTY_DEPRECATION_WARNINGS
-#define RC_UNREAL_DISABLE_CLASS_DEPRECATION_WARNINGS
-#include <Unreal/NameTypes.hpp>
+// then queued for initialisation on the render thread. The SRM slot is a zeroed 0x20-byte block. Game thread, except that
+// the render thread initialises the buffers.
 
 #include "facts/hud.h"
 #include "platform/guarded.h"
@@ -89,15 +85,6 @@ inline bool MenuBuffersInitialised(const MenuBufferSet& set) noexcept
         }
     }
     return true;
-}
-
-/// An FName as the engine stores it: {ComparisonIndex, Number}. May throw (UE4SS name table).
-inline std::uint64_t EngineNameValue(const wchar_t* text, RC::Unreal::EFindName find)
-{
-    const RC::Unreal::FName name(text, find);
-    const std::uint64_t index  = name.GetComparisonIndex();
-    const std::uint64_t number = static_cast<std::uint32_t>(name.GetNumber());
-    return index | (number << 32);
 }
 
 }  // namespace lss::hud

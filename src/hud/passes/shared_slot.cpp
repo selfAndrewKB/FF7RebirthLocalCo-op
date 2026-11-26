@@ -1,6 +1,7 @@
 #include "hud/passes/shared_slot.h"
 
 #include "hud/passes/overlay_pass.h"
+#include "platform/engine_name.h"
 #include "platform/log.h"
 #include "players/generation.h"
 
@@ -28,14 +29,14 @@ bool SharedLayerSlot::MakeNames(std::uint64_t stockName) noexcept
 {
     try
     {
-        if (EngineNameValue(setup_.stockName, RC::Unreal::FNAME_Find) != stockName)
+        if (platform::EngineNameValue(setup_.stockName, RC::Unreal::FNAME_Find) != stockName)
         {
             return false;
         }
         std::uint64_t names[kFurtherColumns] = {};
         for (int i = 0; i < kFurtherColumns; ++i)
         {
-            const std::uint64_t name = EngineNameValue(setup_.columnNames[i], RC::Unreal::FNAME_Add);
+            const std::uint64_t name = platform::EngineNameValue(setup_.columnNames[i], RC::Unreal::FNAME_Add);
             if (name == 0 || name == stockName || (i > 0 && name == names[0]))
             {
                 return false;

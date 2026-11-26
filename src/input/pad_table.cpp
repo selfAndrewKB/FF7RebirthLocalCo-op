@@ -3,10 +3,13 @@
 #include "facts/controller.h"
 #include "facts/engine.h"
 #include "platform/call_redirect.h"
+#include "platform/engine_name.h"
+#include "platform/guarded.h"
 #include "platform/guarded_read.h"
 #include "platform/image.h"
 #include "platform/log.h"
 #include "platform/module_folder.h"
+#include "platform/verified_code.h"
 #include "platform/vtable_entry.h"
 #include "players/game_globals.h"
 #include "players/generation.h"
@@ -36,10 +39,19 @@ namespace {
 
 namespace rules = pad_rules;
 
-using GetStateFn     = DWORD(WINAPI*)(DWORD user, XINPUT_STATE* state);
-using SetStateFn     = DWORD(WINAPI*)(DWORD user, XINPUT_VIBRATION* vibration);
-using ReadStateFn    = int (*)(std::int32_t handle, std::uint8_t* data);
-using SetVibrationFn = int (*)(std::int32_t handle, const std::uint8_t* motors);
+using GetStateFn       = DWORD(WINAPI*)(DWORD user, XINPUT_STATE* state);
+using SetStateFn       = DWORD(WINAPI*)(DWORD user, XINPUT_VIBRATION* vibration);
+using ReadStateFn      = int (*)(std::int32_t handle, std::uint8_t* data);
+using SetVibrationFn   = int (*)(std::int32_t handle, const std::uint8_t* motors);
+using InputInterfaceFn = void* (*)();
+using SetPropertyFn    = void (*)(void* inputInterface, std::int32_t id, const void* property);
+
+/// The PS5VibrationMode device property as the game passes it: the property's FName, then its bool.
+struct VibrationModeProperty
+{
+    std::uint64_t name = 0;
+    bool          on   = false;
+};
 
 constexpr int kSlots = rules::kSlots;
 constexpr int kPads  = rules::kPads;
@@ -48,6 +60,7 @@ static_assert(kSlots == players::kXInputUsers, "the table answers exactly XInput
 constexpr std::uint32_t kAllPads      = (1u << kPads) - 1u;
 constexpr std::uint32_t kSkipFrameBit = 0x80000000u;  // set in a read's buttons, the record skips the whole frame
 constexpr std::uint8_t  kStickCentre  = 0x80;
+constexpr int           kClassicTries = 600;  // a vibration-mode call not made in these ticks is given up (said)
 
 /// One physical pad, as the game's poll last read it. Game thread (the poll and the console both run there).
 struct Pad
@@ -80,6 +93,8 @@ std::uintptr_t         g_sonyVTable   = 0;
 bool                   g_installed    = false;
 bool                   g_playStation  = false;  // the PlayStation reader's read and rumble go through the table
 std::uint8_t*          g_systemButtons = nullptr;  // the library's system-button switch, while the mod holds it on
+InputInterfaceFn       g_inputInterface = nullptr;  // the vibration-mode call's game functions (both or neither)
+std::uintptr_t         g_setProperty    = 0;
 
 std::array<std::atomic<int>, kPads>           g_lanes{0, 1, 2, 3, 4, 5, 6, 7};
 std::array<std::atomic<std::uint8_t>, kSlots> g_live{};
@@ -94,6 +109,10 @@ std::array<Pad, kPads>             g_pads{};
 std::array<std::int32_t, kSlots>   g_handles{};      // by scePad user 1..4: its handle, as the records showed it (0: not yet)
 std::array<std::uint8_t*, kSlots>  g_records{};      // by slot: the PlayStation reader's record, as its reads showed it
 std::uint32_t                      g_forgetSony = 0;  // bit N: record N's last rumble to forget at its next read
+std::array<std::int32_t, kSlots>   g_classicFor{};    // by slot: the handle given the classic vibration mode (0: none)
+std::array<std::int32_t, kSlots>   g_classicSaid{};   // by slot: the handle its last vibration-mode line named
+std::array<int, kSlots>            g_classicTries{};  // by slot: the vibration-mode calls made for that handle
+std::int32_t                       g_lastDeviceCode = 0;  // player 1's last-device code as last read
 std::uint32_t                      g_unplacedSaid = 0;  // bit N: record N's lane waits for an unseen handle (said)
 std::atomic<std::uint32_t>         g_readsPassedSaid{0};  // the reasons a PlayStation read went by unruled (said, bit each)
 std::uint32_t g_opens = 0, g_waited = 0, g_rechecks = 0, g_changes = 0, g_startsHeld = 0, g_sonyMoves = 0;
@@ -147,10 +166,16 @@ std::wstring TableText(const rules::PadTable& table)
     return text;
 }
 
+/// The engine's FWindowsApplication, or null.
+void* WindowsApp() noexcept
+{
+    return g_appGlobal != 0 ? platform::ReadPointerAt(g_appGlobal) : nullptr;
+}
+
 /// The engine's XInputDevice (FWindowsApplication+0xD8), or null.
 std::uint8_t* XInputDevice() noexcept
 {
-    void* const app = g_appGlobal != 0 ? platform::ReadPointerAt(g_appGlobal) : nullptr;
+    void* const app = WindowsApp();
     return static_cast<std::uint8_t*>(app != nullptr ? platform::ReadPointer(app, facts::kAppXInputInterface) : nullptr);
 }
 
@@ -733,7 +758,7 @@ std::wstring ModuleOf(std::uintptr_t address)
 /// Logs the engine's other input devices. At install.
 void LogDevices() noexcept
 {
-    void* const  app   = g_appGlobal != 0 ? platform::ReadPointerAt(g_appGlobal) : nullptr;
+    void* const  app   = WindowsApp();
     void* const  data  = app != nullptr ? platform::ReadPointer(app, facts::kAppInputDevices) : nullptr;
     std::int32_t count = 0;
     if (app == nullptr || !platform::Read(app, facts::kAppInputDevices + sizeof(void*), count) || count < 0 || count > 64)
@@ -891,10 +916,137 @@ void Listen(Listener listener) noexcept
     g_listener.store(listener, std::memory_order_relaxed);
 }
 
+/// How the game's vibration-mode call went.
+enum class ModeCall
+{
+    Sent,
+    Wrong,   // the interface's slot holds another function: not the interface the research read (final)
+    Later,   // the name, the interface or the call was not there this time (tried again next tick)
+    GaveUp,  // Later for kClassicTries ticks in a row (final)
+};
+
+/// The game's own vibration-mode call with the classic mode for the PlayStation record whose controller id is `id`.
+ModeCall SendClassicVibration(std::int32_t id) noexcept
+{
+    VibrationModeProperty property;
+    void*                 inputInterface = nullptr;
+    property.name                        = platform::MakeName(L"PS5VibrationMode");
+    if (property.name == 0 || !platform::CallGuarded(g_inputInterface, inputInterface) || inputInterface == nullptr)
+    {
+        return ModeCall::Later;
+    }
+    std::uintptr_t table = 0;
+    std::uintptr_t entry = 0;
+    if (!platform::Read(inputInterface, 0, table) || table == 0 ||
+        !platform::Read(reinterpret_cast<const void*>(table), facts::kInputSetDevicePropertySlot, entry))
+    {
+        return ModeCall::Later;
+    }
+    if (entry != g_setProperty)
+    {
+        return ModeCall::Wrong;
+    }
+    return platform::CallGuarded(reinterpret_cast<SetPropertyFn>(g_setProperty), inputInterface, id,
+                                 static_cast<const void*>(&property))
+               ? ModeCall::Sent
+               : ModeCall::Later;
+}
+
+/// Player 1's last-device code on change: the game gives the pad it names its own vibration choice (the PS5 haptic
+/// mode for a USB DualSense), so a seat's PlayStation pad named there (code -3-3k for controller id k) gets the classic
+/// mode again at the next tick.
+void FollowLastDevice() noexcept
+{
+    void* const  app  = WindowsApp();
+    std::int32_t code = 0;
+    if (app == nullptr || !platform::Read(app, facts::kPlatformAppDeviceCode, code) || code == g_lastDeviceCode)
+    {
+        return;
+    }
+    g_lastDeviceCode = code;
+    if (code > -3 || (-3 - code) % 3 != 0)
+    {
+        return;
+    }
+    const std::int32_t named = (-3 - code) / 3;
+    for (int slot = 1; slot < kSlots; ++slot)
+    {
+        std::int32_t id = -1;
+        if (platform::Read(g_records[static_cast<std::size_t>(slot)], facts::kSonyRecordId, id) && id == named)
+        {
+            g_classicFor[static_cast<std::size_t>(slot)] = 0;
+        }
+    }
+}
+
+/// Each seat's pad on the PlayStation reader in the game's classic vibration mode (research/RE-dualsense-rumble.md):
+/// the game sets a pad's mode only for player 1's last device, and a pad left in the library's opening mode never
+/// applies rumble. Once per slot and pad, as the mode stays with the pad; a call that could not be made yet is tried
+/// again each tick (said once). Player 1's slot is left to the game.
+void ClassicVibration(std::uint32_t playing) noexcept
+{
+    if (!g_playStation || g_inputInterface == nullptr)
+    {
+        return;
+    }
+    FollowLastDevice();
+    for (int slot = 1; slot < kSlots; ++slot)
+    {
+        const auto                index     = static_cast<std::size_t>(slot);
+        const std::uint8_t* const record    = g_records[index];
+        std::int32_t              handle    = 0;
+        std::int32_t              id        = 0;
+        std::uint8_t              connected = 0;
+        if ((playing >> slot & 1u) == 0 || record == nullptr || !platform::Read(record, facts::kSonyRecordHandle, handle) ||
+            !platform::Read(record, facts::kSonyRecordId, id) ||
+            !platform::Read(record, facts::kSonyRecordConnected, connected) || connected == 0 ||
+            handle == g_classicFor[index])
+        {
+            continue;
+        }
+        const bool said      = g_classicSaid[index] == handle;
+        g_classicTries[index] = said ? g_classicTries[index] + 1 : 1;
+        ModeCall call         = SendClassicVibration(id);
+        if (call == ModeCall::Later && g_classicTries[index] >= kClassicTries)
+        {
+            call = ModeCall::GaveUp;
+        }
+        g_classicFor[index]   = call != ModeCall::Later ? handle : 0;
+        g_classicSaid[index]  = handle;
+        g_classicTries[index] = call == ModeCall::Sent ? 0 : g_classicTries[index];
+        if (call == ModeCall::Later && said)
+        {
+            continue;
+        }
+        try
+        {
+            const std::wstring pad = rules::PadName(PlayStationPad(handle));
+            if (call == ModeCall::Sent)
+            {
+                platform::Log(L"pads: {} on player {}'s slot set to the game's classic vibration (its rumble motors on)",
+                              pad, slot + 1);
+            }
+            else
+            {
+                platform::LogWarning(L"pads: {} on player {}'s slot: the game's vibration-mode call {}; a DualSense there "
+                                     L"applies no rumble until it is made",
+                                     pad, slot + 1,
+                                     call == ModeCall::Wrong    ? L"is not the function the research read (not made)"
+                                     : call == ModeCall::GaveUp ? L"could not be made in its tries (given up)"
+                                                                : L"could not be made yet (tried again each tick)");
+            }
+        }
+        catch (...)
+        {
+        }
+    }
+}
+
 void SetPlaying(std::uint32_t slots) noexcept
 try
 {
     g_playing.store(slots | 1u, std::memory_order_relaxed);
+    ClassicVibration(slots | 1u);
     ApplyIdle(g_windowIdle.load(), rules::MutedPads(Table(), slots | 1u, g_present.load()), L"the players");
 }
 catch (...)
@@ -1010,6 +1162,13 @@ bool Install(const platform::GameImage& image) noexcept
         }
     }
     g_playStation = read && rumble;
+    const auto inputInterface = g_playStation ? platform::FindFunction(image, facts::kGetPlatformInputInterface) : std::nullopt;
+    const auto setProperty    = inputInterface ? platform::FindFunction(image, facts::kInputSetDeviceProperty) : std::nullopt;
+    if (inputInterface && setProperty)
+    {
+        g_inputInterface = reinterpret_cast<InputInterfaceFn>(*inputInterface);
+        g_setProperty    = *setProperty;
+    }
     // Create, the PlayStation pads' window opener, comes through the library's read only with its system-button switch
     // on; ReadStateFor takes the system buttons out again before the game sees the data.
     const auto         systemButtons = g_playStation ? image.Rebase(facts::kSonySystemButtons, 1) : std::nullopt;
@@ -1024,6 +1183,13 @@ bool Install(const platform::GameImage& image) noexcept
                       L"{}); the PlayStation reader's {}",
                       TableText(Table()), ModuleOf(get), ModuleOf(set),
                       g_playStation ? L"too" : L"could not be taken: its pads play as the game numbers them");
+        if (g_playStation)
+        {
+            platform::Log(L"pads: a DualSense playing player 2 or 3 {}",
+                          g_inputInterface != nullptr ? L"gets the game's classic vibration mode once it is on its slot (its "
+                                                        L"rumble motors on; player 1's pad keeps the game's own choice)"
+                                                      : L"feels no rumble: the game's vibration-mode call was not found");
+        }
         if (g_playStation && g_systemButtons != nullptr)
         {
             platform::Log(L"pads: a PlayStation pad's Create button reaches the mod (the library's system-button switch "
@@ -1049,6 +1215,12 @@ void Remove() noexcept
     g_muted.store(0);
     g_playing.store(~0u);  // every Start through, should a slot stay ours (a replace not put back)
     g_sonyNote = -1;
+    // No more vibration-mode calls; the pads keep the mode they have (the game's own choice for player 1's pad next).
+    g_inputInterface = nullptr;
+    g_classicFor     = {};
+    g_classicSaid    = {};
+    g_classicTries   = {};
+    g_lastDeviceCode = 0;
     // The lanes first: a read still in our redirect then places nothing but each record's own pad.
     for (int lane = 0; lane < kPads; ++lane)
     {

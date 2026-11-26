@@ -447,6 +447,21 @@ inline constexpr std::uintptr_t kSonyReadState     = 0x141B63C20;
 /// the target: the record's rumble, sent when its values change.
 inline constexpr std::uintptr_t kSonySetVibrationCall = 0x1411B5044;
 inline constexpr std::uintptr_t kSonySetVibration     = 0x141B641F0;
+/// A DualSense's vibration mode (research/RE-dualsense-rumble.md): scePad opens every pad in a mode whose reports carry
+/// the motor bytes without the flags that make a DualSense apply them. The game changes it only through the input
+/// interface's SetDeviceProperty (vt+0x20; id 0 becomes the last device) with the PS5VibrationMode property (the
+/// FName, then a bool): the PlayStation device calls scePadSetVibrationMode for the record with that controller id,
+/// false giving the classic mode (the motors on), true the PS5 haptic one. The game sends it only for player 1's last
+/// device. GetPlatformInputInterface returns the interface.
+inline constexpr std::uint8_t kGetPlatformInputInterfaceBytes[] = {0xB8, 0x28, 0x00, 0x00, 0x00, 0xE8, 0x7A, 0x7A,
+                                                                   0xFB, 0x00, 0x48, 0x2B, 0xE0, 0x48, 0x8B, 0x0D};
+inline constexpr FunctionFact kGetPlatformInputInterface{L"GetPlatformInputInterface", 0x1411B40FC,
+                                                         kGetPlatformInputInterfaceBytes};
+inline constexpr std::uint8_t kInputSetDevicePropertyBytes[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C,
+                                                                0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
+inline constexpr FunctionFact kInputSetDeviceProperty{L"FWindowsApplication::SetDeviceProperty", 0x140FE0754,
+                                                      kInputSetDevicePropertyBytes};
+inline constexpr std::uint32_t kInputSetDevicePropertySlot = 0x20;
 /// The scePad library's system-button switch (u8, zero at start, no writer in the game): while it is zero, the read
 /// clears Create, PS and Mute from every pad's buttons (scePad_FillPadData, RE-playstation-pads.md).
 inline constexpr std::uintptr_t kSonySystemButtons = 0x146F6B2A1;
@@ -454,7 +469,7 @@ inline constexpr std::uintptr_t kSonySystemButtons = 0x146F6B2A1;
 /// A PlayStation reader record (stride 0x278; record N reads slot N): the pad data scePadReadState fills (0x78
 /// bytes), the record's controller id (i32), its scePad handle (i32; handle & 0xFF = the scePad user 1..4, the pad's
 /// identity), the connected byte of its last poll (a rise runs the game's connect path: controller information,
-/// vibration mode, the connection broadcast), and the last motor values sent (floats; rumble is sent when they
+/// the haptics flag, the connection broadcast), and the last motor values sent (floats; rumble is sent when they
 /// change). Read and written in SendEventsForSlot and SendRumbleIfChanged.
 inline constexpr std::uint32_t kSonyRecordPadData   = 0x78;
 inline constexpr std::uint32_t kSonyRecordId        = 0x210;
