@@ -953,8 +953,10 @@ ModeCall SendClassicVibration(std::int32_t id) noexcept
 }
 
 /// Player 1's last-device code on change: the game gives the pad it names its own vibration choice (the PS5 haptic
-/// mode for a USB DualSense), so a seat's PlayStation pad named there (code -3-3k for controller id k) gets the classic
-/// mode again at the next tick.
+/// mode for a USB DualSense), so that pad (code -3-3k for the record with controller id k, on any slot, player 1's
+/// too) is given the classic mode once it is on a seat's slot. Matched by handle, since a pad moves between slots
+/// when players trade numbers while the record and its id stay with the slot. A code whose record cannot be read yet
+/// is looked at again next tick.
 void FollowLastDevice() noexcept
 {
     void* const  app  = WindowsApp();
@@ -963,16 +965,32 @@ void FollowLastDevice() noexcept
     {
         return;
     }
-    g_lastDeviceCode = code;
     if (code > -3 || (-3 - code) % 3 != 0)
+    {
+        g_lastDeviceCode = code;
+        return;
+    }
+    const std::int32_t named  = (-3 - code) / 3;
+    std::int32_t       handle = 0;
+    for (const std::uint8_t* const record : g_records)
+    {
+        std::int32_t id  = -1;
+        std::int32_t own = 0;
+        if (record != nullptr && platform::Read(record, facts::kSonyRecordId, id) && id == named &&
+            platform::Read(record, facts::kSonyRecordHandle, own))
+        {
+            handle = own;
+            break;
+        }
+    }
+    if (handle == 0)
     {
         return;
     }
-    const std::int32_t named = (-3 - code) / 3;
+    g_lastDeviceCode = code;
     for (int slot = 1; slot < kSlots; ++slot)
     {
-        std::int32_t id = -1;
-        if (platform::Read(g_records[static_cast<std::size_t>(slot)], facts::kSonyRecordId, id) && id == named)
+        if (g_classicFor[static_cast<std::size_t>(slot)] == handle)
         {
             g_classicFor[static_cast<std::size_t>(slot)] = 0;
         }
