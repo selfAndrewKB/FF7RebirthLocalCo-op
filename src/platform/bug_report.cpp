@@ -4,6 +4,7 @@
 #include "platform/log.h"
 #include "platform/log_file.h"
 #include "platform/module_folder.h"
+#include "platform/module_pin.h"
 #include "platform/settings.h"
 
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES  // as miniz.c is built: no zlib names as macros here
@@ -402,8 +403,11 @@ std::wstring Make()
             Add(report, dump, "crash/ue4ss/" + Utf8(dump.filename().wstring()));
             dumps = true;
         }
-        const auto crash = Newest(KnownFolder(FOLDERID_Documents) / L"My Games" / g_gameFolder / L"Saved" / L"Crashes",
-                                  true, L"", L"", written);
+        // The game's crash reports, in the Documents folder (none looked for if Windows names no such folder).
+        const fs::path documents = KnownFolder(FOLDERID_Documents);
+        const auto     crash     = documents.empty()
+                                       ? fs::path{}
+                                       : Newest(documents / L"My Games" / g_gameFolder / L"Saved" / L"Crashes", true, L"", L"", written);
         if (!crash.empty() && written >= since)
         {
             for (fs::directory_iterator it(crash, error), end; !error && it != end; it.increment(error))
@@ -519,7 +523,14 @@ bool Save() noexcept
         Log(L"bug report: one is still being made; this press waits for it");
         try
         {
-            SetOutcome(L"A bug report is still being saved");
+            // Only over nothing pending: a report finishing now has set where its zip went, which must not be lost.
+            std::wstring waiting = L"A bug report is still being saved";
+            AcquireSRWLockExclusive(&g_outcomeLock);
+            if (!Outcome())
+            {
+                Outcome().emplace(std::move(waiting));  // a move: nothing thrown under the lock
+            }
+            ReleaseSRWLockExclusive(&g_outcomeLock);
         }
         catch (...)
         {
@@ -527,9 +538,19 @@ bool Save() noexcept
         return false;
     }
     // The report's thread runs the mod's code: the mod stays loaded from here on.
-    HMODULE self = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                       reinterpret_cast<LPCWSTR>(&Save), &self);
+    if (!PinThisModule())
+    {
+        g_busy.store(false);
+        Log(L"bug report: NOT started (the mod could not be kept loaded for its thread)");
+        try
+        {
+            SetOutcome(L"Bug report NOT saved: it could not start");
+        }
+        catch (...)
+        {
+        }
+        return false;
+    }
     Log(L"bug report: started");
     try
     {
